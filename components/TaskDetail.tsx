@@ -543,7 +543,9 @@ export default function TaskDetail({
   const suggestionTextareaProps = {
     ...imageHandlers,
     autoFocus: true,
-    onKeyDown: (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    // Capture phase: React runs it at the root, before the wrapper's list-continuation
+    // listeners and the editor's native keydown, which would otherwise eat Enter/Tab.
+    onKeyDownCapture: (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
       if (suggestion && suggestion.items.length > 0) {
         if (e.key === 'ArrowDown') {
           e.preventDefault()
@@ -557,6 +559,7 @@ export default function TaskDetail({
         }
         if (e.key === 'Enter' || e.key === 'Tab') {
           e.preventDefault()
+          e.stopPropagation()
           selectSuggestion(suggestionIndex)
           return
         }
