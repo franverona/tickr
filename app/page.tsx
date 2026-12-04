@@ -15,6 +15,7 @@ import {
 } from '@/app/actions'
 import TaskCard from '@/components/TaskCard'
 import TaskDetail from '@/components/TaskDetail'
+import TagSelector from '@/components/TagSelector'
 import CreateTaskModal from '@/components/CreateTaskModal'
 import TagManagementModal from '@/components/TagManagementModal'
 import TaskContextMenu from '@/components/TaskContextMenu'
@@ -74,6 +75,8 @@ export default function Page() {
   const [dueFilter, setDueFilter] = useState(false)
   const [quickTitle, setQuickTitle] = useState('')
   const [isQuickAdding, setIsQuickAdding] = useState(false)
+  const [quickTags, setQuickTags] = useState<string[]>([])
+  const [isQuickFocused, setIsQuickFocused] = useState(false)
   const [isSearchOpen, setIsSearchOpen] = useState(false)
   const searchInputRef = useRef<HTMLInputElement>(null)
   const [isCreateOpen, setIsCreateOpen] = useState(false)
@@ -773,12 +776,13 @@ export default function Page() {
       const task = await createTask({
         title,
         description: '',
-        tags: [...new Set([...tagFilter, ...tagIds])],
+        tags: [...new Set([...tagFilter, ...quickTags, ...tagIds])],
         dueDate,
       })
       setTasks((prev) => [task, ...prev])
       setSelectedTaskId(task.id)
       setQuickTitle('')
+      setQuickTags([])
     } catch {
       showToast('Failed to create task', 'error')
     } finally {
@@ -1450,21 +1454,55 @@ export default function Page() {
           {/* key: each tab starts at the top instead of inheriting the last tab's scroll */}
           <div key={tab} className="flex-1 overflow-y-auto p-3">
             {tab === 'active' && !isSearching && !isSelectMode && !isLoading && !hasNoTasks && (
-              <form onSubmit={handleQuickAdd} className="mb-3">
-                <input
+              <form
+                onSubmit={handleQuickAdd}
+                onFocus={() => setIsQuickFocused(true)}
+                onBlur={(e) => {
+                  if (!e.currentTarget.contains(e.relatedTarget)) setIsQuickFocused(false)
+                }}
+                className="mb-3"
+              >
+                <textarea
+                  rows={1}
                   value={quickTitle}
-                  onChange={(e) => setQuickTitle(e.target.value)}
+                  onChange={(e) => setQuickTitle(e.target.value.replace(/\s*\n\s*/g, ' '))}
                   onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                      e.preventDefault()
+                      e.currentTarget.form?.requestSubmit()
+                    }
                     if (e.key === 'Escape') {
                       setQuickTitle('')
+                      setQuickTags([])
                       e.currentTarget.blur()
                     }
                   }}
                   readOnly={isQuickAdding}
                   aria-label="Quick add task"
                   placeholder="Add a task and press Enter… (end with !fri to set a due date, #tag to tag it)"
-                  className="border-surface-700 bg-surface-800 text-surface-100 placeholder-surface-500 focus:border-surface-400 w-full rounded-lg border px-3 py-2 text-sm focus:outline-none"
+                  className={`border-surface-700 bg-surface-800 text-surface-100 placeholder-surface-500 focus:border-surface-400 block w-full resize-none rounded-lg border px-3 text-sm focus:outline-none ${
+                    isQuickFocused
+                      ? 'field-sizing-content min-h-16 py-2.5'
+                      : 'h-[38px] truncate py-2 whitespace-nowrap'
+                  }`}
                 />
+                {(isQuickFocused || quickTags.length > 0) && (
+                  // Keeps focus in the textarea when a chip is clicked, so typing can go on
+                  <div
+                    className="mt-2"
+                    onMouseDown={(e) => {
+                      if (!(e.target instanceof HTMLInputElement)) e.preventDefault()
+                    }}
+                  >
+                    <TagSelector
+                      tags={tags}
+                      selected={quickTags}
+                      onChange={setQuickTags}
+                      onTagCreated={handleTagCreated}
+                      collapsible
+                    />
+                  </div>
+                )}
               </form>
             )}
             {loadError ? (
