@@ -41,10 +41,12 @@ function parseDueToken(token: string, now: Date): string | null {
   return localDateKey(d)
 }
 
+const tagKey = (label: string) => label.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
+
 // Quick add's trailing tokens, in any order: one due date ("!fri", "!tomorrow", "!today",
 // "!2026-11-20"; a weekday is never today, like next-monday) and "#label" for existing tags
-// (case-insensitive). Unknown or numeric "#" tokens, and anything before them, stay in the title.
-// shortcut: only single-word tag labels match; accept quoted labels if multi-word tags need it.
+// (case-insensitive; spaces, punctuation and emoji optional, so "#frontend-bug" finds "Frontend Bug").
+// Unknown or numeric "#" tokens, and anything before them, stay in the title.
 export function parseQuickAdd(
   text: string,
   now: Date = new Date(),
@@ -63,7 +65,8 @@ export function parseQuickAdd(
       // A bare number reads as a task or issue reference, never a tag
       const tag = /^\d+$/.test(token)
         ? undefined
-        : tags.find((t) => t.label.toLowerCase() === token.toLowerCase())
+        : (tags.find((t) => t.label.toLowerCase() === token.toLowerCase()) ??
+          tags.find((t) => tagKey(t.label) && tagKey(t.label) === tagKey(token)))
       if (!tag) break
       if (!tagIds.includes(tag.id)) tagIds.unshift(tag.id)
     }

@@ -134,6 +134,9 @@ describe('parseQuickAdd', () => {
     { id: 't-bug', label: 'Bug' },
     { id: 't-ui', label: 'ui' },
     { id: 't-123', label: '123' },
+    { id: 't-fe', label: 'Frontend Bug' },
+    { id: 't-rel', label: '🚀 Release' },
+    { id: 't-fire', label: '🔥' },
   ]
 
   it.each([
@@ -147,6 +150,11 @@ describe('parseQuickAdd', () => {
     ['Follow up on #123', 'Follow up on #123', null, []],
     ['Ship it !fri !tomorrow', 'Ship it !fri', '2026-03-05', []],
     ['#bug', '#bug', null, []],
+    ['Fix nav #frontend-bug', 'Fix nav', null, ['t-fe']],
+    ['Fix nav #FrontendBug #release', 'Fix nav', null, ['t-fe', 't-rel']],
+    ['Fix nav #🚀Release', 'Fix nav', null, ['t-rel']],
+    ['Hot #🔥', 'Hot', null, ['t-fire']],
+    ['Hot #🚀', 'Hot #🚀', null, []],
   ])('%s → %s due %s tags %j', (text, title, dueDate, tagIds) => {
     expect(parseQuickAdd(text, now, tags)).toEqual({ title, dueDate, tagIds })
   })
