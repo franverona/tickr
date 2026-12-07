@@ -129,6 +129,8 @@ async function seedSource(repo: TaskRepository): Promise<void> {
 
   const [{ id: doneTaskId }] = await repo.getTasks()
   await repo.updateTask(doneTaskId, { completed: true })
+
+  await repo.createTask({ title: 'Release runbook', description: '1. Tag', tags: [], isDoc: true })
 }
 
 function tagLabelsOf(task: Task, tags: Tag[]): string[] {
@@ -146,8 +148,10 @@ async function assertRoundTrip(source: TaskRepository, destination: TaskReposito
   const { tasks: destTasks, tags: destTags } = await destination.importTasks(jsonItems, true)
 
   expect(destTasks).toHaveLength(sourceTasks.length)
-  expect(sourceTasks[0].urls.map((u) => u.label)).toEqual(SEED_LINKS.map((l) => l.label))
-  expect(sourceTasks[0].urls.map((u) => u.status)).toEqual([
+  expect(sourceTasks.filter((t) => t.isDoc).map((t) => t.title)).toEqual(['Release runbook'])
+  const seeded = sourceTasks.find((t) => t.title === 'Fix login crash')!
+  expect(seeded.urls.map((u) => u.label)).toEqual(SEED_LINKS.map((l) => l.label))
+  expect(seeded.urls.map((u) => u.status)).toEqual([
     undefined,
     'merged',
     undefined,
@@ -162,6 +166,7 @@ async function assertRoundTrip(source: TaskRepository, destination: TaskReposito
     expect(imported!.description).toBe(sourceTask.description)
     expect(imported!.completed).toBe(sourceTask.completed)
     expect(imported!.archived).toBe(sourceTask.archived)
+    expect(imported!.isDoc).toBe(sourceTask.isDoc)
     expect(imported!.dueDate).toBe(sourceTask.dueDate)
     expect(imported!.createdAt).toBe(sourceTask.createdAt)
     expect(imported!.updatedAt).toBe(sourceTask.updatedAt)
@@ -182,6 +187,7 @@ async function assertRoundTrip(source: TaskRepository, destination: TaskReposito
     expect(item).toBeDefined()
     expect(item!.completed).toBe(sourceTask.completed)
     expect(item!.archived).toBe(sourceTask.archived)
+    expect(item!.isDoc).toBe(sourceTask.isDoc)
     expect(item!.dueDate).toBe(sourceTask.dueDate)
     expect(item!.createdAt).toBe(sourceTask.createdAt)
     expect(item!.tags.map((t) => t.label).sort()).toEqual(tagLabelsOf(sourceTask, sourceTags))
@@ -414,5 +420,55 @@ describe('link status per backend', () => {
       return
     }
     await assertLinkStatus(makeFirestoreRepo())
+  })
+})
+
+async function assertDocConversion(repo: TaskRepository): Promise<void> {
+  await repo.importTasks([], true)
+  const task = await repo.createTask({
+    title: 'T',
+    description: '',
+    tags: [],
+    dueDate: '2026-08-01',
+  })
+  await repo.updateTask(task.id, { completed: true, archived: true })
+
+  const doc = await repo.updateTask(task.id, { isDoc: true })
+  expect(doc).toMatchObject({ isDoc: true, completed: false, archived: false, dueDate: null })
+  expect(doc.completedAt).toBeNull()
+  expect(doc.archivedAt).toBeNull()
+
+  await repo.updateTask(task.id, { isDoc: false })
+  const [stored] = await repo.getTasks()
+  expect(stored).toMatchObject({ isDoc: false, completed: false, archived: false })
+}
+
+describe('doc conversion per backend', () => {
+  it('sqlite', async () => {
+    await assertDocConversion(await makeSqliteRepo())
+  })
+
+  it('postgres', async (ctx) => {
+    if (!(await isPostgresAvailable())) {
+      ctx.skip()
+      return
+    }
+    await assertDocConversion(makePostgresRepo())
+  })
+
+  it('mysql', async (ctx) => {
+    if (!(await isMysqlAvailable())) {
+      ctx.skip()
+      return
+    }
+    await assertDocConversion(makeMysqlRepo())
+  })
+
+  it('firestore', async (ctx) => {
+    if (!(await isFirestoreAvailable())) {
+      ctx.skip()
+      return
+    }
+    await assertDocConversion(makeFirestoreRepo())
   })
 })

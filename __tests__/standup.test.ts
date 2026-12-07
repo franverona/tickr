@@ -13,6 +13,7 @@ function makeTask(overrides: Partial<Task> = {}): Task {
     tags: [],
     completed: false,
     archived: false,
+    isDoc: false,
     dueDate: null,
     createdAt: daysAgo(30),
     updatedAt: daysAgo(30),

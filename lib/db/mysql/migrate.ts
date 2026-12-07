@@ -40,6 +40,7 @@ async function runMigrations(db: Kysely<DbSchema>): Promise<void> {
     .addColumn('description', sql`mediumtext`, (c) => c.notNull())
     .addColumn('completed', 'boolean', (c) => c.notNull().defaultTo(false))
     .addColumn('archived', 'boolean', (c) => c.notNull().defaultTo(false))
+    .addColumn('is_doc', 'boolean', (c) => c.notNull().defaultTo(false))
     .addColumn('due_date', 'text')
     .addColumn('created_at', 'text', (c) => c.notNull())
     .addColumn('updated_at', 'text', (c) => c.notNull())
@@ -85,6 +86,13 @@ async function runMigrations(db: Kysely<DbSchema>): Promise<void> {
   `.execute(db)
   if (Number(statusCols[0]?.n) === 0) {
     await sql`ALTER TABLE task_urls ADD COLUMN status TEXT`.execute(db)
+  }
+  const { rows: docCols } = await sql<{ n: number }>`
+    SELECT COUNT(*) AS n FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'tasks' AND COLUMN_NAME = 'is_doc'
+  `.execute(db)
+  if (Number(docCols[0]?.n) === 0) {
+    await sql`ALTER TABLE tasks ADD COLUMN is_doc BOOLEAN NOT NULL DEFAULT FALSE`.execute(db)
   }
 
   await db.schema

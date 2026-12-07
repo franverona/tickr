@@ -29,6 +29,7 @@ import { searchSnippets, type Snippet } from '@/lib/snippets'
 import { daysBetween, formatTimestamp, getDueStatus } from '@/lib/dates'
 import { isReviewLink } from '@/lib/standup'
 import { suggestLabel } from '@/lib/suggestLabel'
+import DocIcon from './DocIcon'
 
 interface TaskDetailProps {
   task: Task
@@ -396,9 +397,11 @@ export default function TaskDetail({
       ['Archived', task.archivedAt],
     ] satisfies [string, string | null][]
   ).filter((e): e is [string, string] => e[1] !== null)
-  const historySummary = task.completedAt
-    ? `done in ${days(daysBetween(task.createdAt, task.completedAt))}`
-    : `open for ${days(daysBetween(task.createdAt, new Date().toISOString()))}`
+  const historySummary = task.isDoc
+    ? null
+    : task.completedAt
+      ? `done in ${days(daysBetween(task.createdAt, task.completedAt))}`
+      : `open for ${days(daysBetween(task.createdAt, new Date().toISOString()))}`
   const imageHandlers = makeImageHandlers(setDescriptionDraft, onError)
 
   const [EditModeImg, EditModeVideo] = useMemo(() => {
@@ -1089,6 +1092,14 @@ export default function TaskDetail({
     }
   }
 
+  async function toggleDoc() {
+    try {
+      onUpdate(await updateTask(task.id, { isDoc: !task.isDoc }))
+    } catch {
+      onError('Failed to update task')
+    }
+  }
+
   async function toggleArchived() {
     try {
       const updated = await updateTask(task.id, { archived: !task.archived })
@@ -1169,7 +1180,14 @@ export default function TaskDetail({
         {/* Task actions and Close are hidden while editing: Save is the way out of the editor */}
         {!isEditingDescription && (
           <div className="flex shrink-0 items-center gap-1.5">
-            {task.archived ? (
+            {task.isDoc ? (
+              <button
+                onClick={toggleDoc}
+                className="bg-surface-700 text-surface-300 hover:bg-surface-600 hover:text-surface-100 flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors"
+              >
+                Convert to task
+              </button>
+            ) : task.archived ? (
               <button
                 onClick={toggleArchived}
                 className="bg-surface-600 text-surface-200 hover:bg-surface-500 flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors"
@@ -1215,6 +1233,14 @@ export default function TaskDetail({
                     <line x1="10" y1="12" x2="14" y2="12" />
                   </ButtonIcon>
                   Archive
+                </button>
+                <button
+                  onClick={toggleDoc}
+                  aria-label="Convert to doc"
+                  title="Convert to doc"
+                  className="bg-surface-700 text-surface-300 hover:bg-surface-600 hover:text-surface-100 flex items-center rounded-md px-2 py-1.5 transition-colors"
+                >
+                  <DocIcon />
                 </button>
               </>
             )}
@@ -1282,37 +1308,39 @@ export default function TaskDetail({
           </div>
 
           {/* Due date */}
-          <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-            <span className="text-surface-500 flex items-center gap-1.5 text-xs tracking-wide uppercase sm:w-16 sm:shrink-0">
-              Due
-              {savingSection === 'due' && <SavingSpinner />}
-            </span>
-            <div className="flex min-w-0 flex-1 items-center gap-2">
-              <input
-                type="date"
-                value={dueDraft ?? task.dueDate ?? ''}
-                onChange={(e) => handleDueChange(e.target.value)}
-                onBlur={handleDueBlur}
-                className={`border-surface-600 bg-surface-700 text-surface-100 focus:border-surface-400 rounded-md border px-2 py-1 text-sm focus:outline-none ${
-                  dueStatus === 'overdue'
-                    ? 'text-red-400'
-                    : dueStatus === 'today'
-                      ? 'text-amber-400'
-                      : dueStatus === 'soon'
-                        ? 'text-sky-400'
-                        : ''
-                }`}
-              />
-              {task.dueDate && (
-                <button
-                  onClick={() => saveDueDate('')}
-                  className="text-surface-500 hover:text-surface-300 text-xs transition-colors"
-                >
-                  Clear
-                </button>
-              )}
+          {!task.isDoc && (
+            <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
+              <span className="text-surface-500 flex items-center gap-1.5 text-xs tracking-wide uppercase sm:w-16 sm:shrink-0">
+                Due
+                {savingSection === 'due' && <SavingSpinner />}
+              </span>
+              <div className="flex min-w-0 flex-1 items-center gap-2">
+                <input
+                  type="date"
+                  value={dueDraft ?? task.dueDate ?? ''}
+                  onChange={(e) => handleDueChange(e.target.value)}
+                  onBlur={handleDueBlur}
+                  className={`border-surface-600 bg-surface-700 text-surface-100 focus:border-surface-400 rounded-md border px-2 py-1 text-sm focus:outline-none ${
+                    dueStatus === 'overdue'
+                      ? 'text-red-400'
+                      : dueStatus === 'today'
+                        ? 'text-amber-400'
+                        : dueStatus === 'soon'
+                          ? 'text-sky-400'
+                          : ''
+                  }`}
+                />
+                {task.dueDate && (
+                  <button
+                    onClick={() => saveDueDate('')}
+                    className="text-surface-500 hover:text-surface-300 text-xs transition-colors"
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
             </div>
-          </div>
+          )}
 
           {/* History */}
           <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">

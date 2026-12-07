@@ -59,6 +59,7 @@ function makeTask(overrides: Partial<Task> = {}): Task {
     tags: [],
     completed: false,
     archived: false,
+    isDoc: false,
     dueDate: null,
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-01T00:00:00.000Z',
@@ -335,6 +336,7 @@ describe('duplicate', () => {
       description: '- [ ] tag',
       tags: ['wip'],
       dueDate: '2026-05-01',
+      isDoc: false,
       urls: [{ url: 'https://example.com', label: 'Runbook' }],
     })
   })
@@ -829,5 +831,49 @@ describe('GitLab MR sync', () => {
     })
     render(<Page />)
     expect(await screen.findByLabelText(/\(Merged\)/, {}, { timeout: 4000 })).toBeInTheDocument()
+  })
+})
+
+describe('docs view', () => {
+  it('keeps docs out of Active, lists them in Docs and converts a task to a doc', async () => {
+    const task = makeTask({ id: 'a', title: 'Fix login' })
+    const doc = makeTask({ id: 'd', title: 'Release runbook', isDoc: true })
+    await renderReady([task, doc])
+
+    expect(await screen.findByRole('button', { name: /^Fix login/ })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Release runbook/ })).not.toBeInTheDocument()
+
+    updateTask.mockResolvedValueOnce({ ...task, isDoc: true })
+    fireEvent.contextMenu(screen.getByRole('button', { name: /^Fix login/ }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Convert to doc' }))
+    expect(updateTask).toHaveBeenCalledWith('a', { isDoc: true })
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: /^Fix login/ })).not.toBeInTheDocument(),
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Docs' }))
+    expect(await screen.findByRole('button', { name: /^Release runbook/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^Fix login/ })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Complete / })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tasks' }))
+    expect(screen.queryByRole('button', { name: /^Release runbook/ })).not.toBeInTheDocument()
+  })
+
+  it('searches only the items of the current section', async () => {
+    await renderReady([
+      makeTask({ id: 'a', title: 'Release v2' }),
+      makeTask({ id: 'd', title: 'Release runbook', isDoc: true }),
+    ])
+    fireEvent.click(await screen.findByRole('button', { name: 'Search tasks' }))
+    fireEvent.change(screen.getByPlaceholderText('Search tasks…'), {
+      target: { value: 'release' },
+    })
+    expect(await screen.findByRole('button', { name: /^Release v2/ })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Release runbook/ })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Docs' }))
+    expect(await screen.findByRole('button', { name: /^Release runbook/ })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Release v2/ })).not.toBeInTheDocument()
   })
 })

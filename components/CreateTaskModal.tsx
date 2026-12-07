@@ -19,6 +19,7 @@ interface CreateTaskModalProps {
   onCreated: (task: Task) => void
   onClose: () => void
   onTagCreated: (tag: Tag) => void
+  isDoc?: boolean
 }
 
 export default function CreateTaskModal({
@@ -26,6 +27,7 @@ export default function CreateTaskModal({
   onCreated,
   onClose,
   onTagCreated,
+  isDoc = false,
 }: CreateTaskModalProps) {
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
@@ -95,6 +97,7 @@ export default function CreateTaskModal({
         description,
         tags: selectedTags,
         dueDate: dueDate || null,
+        isDoc,
         urls: links,
       })
       onCreated(task)
@@ -124,7 +127,7 @@ export default function CreateTaskModal({
             id={headingId}
             className="text-surface-100 text-sm font-semibold tracking-wide uppercase"
           >
-            New Task
+            {isDoc ? 'New Doc' : 'New Task'}
           </h2>
           <button
             onClick={requestClose}
@@ -164,17 +167,19 @@ export default function CreateTaskModal({
               />
             </div>
 
-            <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-              <label className="text-surface-400 text-xs tracking-wide uppercase sm:w-16 sm:shrink-0">
-                Due date
-              </label>
-              <input
-                type="date"
-                value={dueDate}
-                onChange={(e) => setDueDate(e.target.value)}
-                className="border-surface-600 bg-surface-700 text-surface-100 focus:border-surface-400 rounded-md border px-2 py-1 text-sm focus:outline-none"
-              />
-            </div>
+            {!isDoc && (
+              <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
+                <label className="text-surface-400 text-xs tracking-wide uppercase sm:w-16 sm:shrink-0">
+                  Due date
+                </label>
+                <input
+                  type="date"
+                  value={dueDate}
+                  onChange={(e) => setDueDate(e.target.value)}
+                  className="border-surface-600 bg-surface-700 text-surface-100 focus:border-surface-400 rounded-md border px-2 py-1 text-sm focus:outline-none"
+                />
+              </div>
+            )}
 
             <div>
               <label className="text-surface-400 mb-2 block text-xs tracking-wide uppercase">
@@ -302,7 +307,7 @@ export default function CreateTaskModal({
                   disabled={isPending}
                   className="bg-primary-600 text-surface-900 hover:bg-primary-500 rounded-lg px-4 py-1.5 text-sm font-medium transition-colors disabled:opacity-50"
                 >
-                  {isPending ? 'Creating…' : 'Create Task'}
+                  {isPending ? 'Creating…' : isDoc ? 'Create Doc' : 'Create Task'}
                 </button>
               </>
             )}

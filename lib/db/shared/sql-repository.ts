@@ -36,9 +36,10 @@ export function createSqlTaskRepository<Bool>(
 
   // `unknown` + a cast in boolOut: Kysely's column-type wrappers can't resolve
   // back to a bare `Bool` type parameter
-  type TaskRow = Omit<TasksTable<Bool>, 'completed' | 'archived'> & {
+  type TaskRow = Omit<TasksTable<Bool>, 'completed' | 'archived' | 'is_doc'> & {
     completed: unknown
     archived: unknown
+    is_doc: unknown
   }
 
   function rowToTask(row: TaskRow, tags: string[], urls: TaskUrl[]): Task {
@@ -49,6 +50,7 @@ export function createSqlTaskRepository<Bool>(
       tags,
       completed: boolOut(row.completed as Bool),
       archived: boolOut(row.archived as Bool),
+      isDoc: boolOut(row.is_doc as Bool),
       dueDate: row.due_date ?? null,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
@@ -207,6 +209,7 @@ export function createSqlTaskRepository<Bool>(
       description: string
       tags: string[]
       dueDate?: string | null
+      isDoc?: boolean
       urls?: { url: string; label: string }[]
     }): Promise<Task> {
       const db = await ready()
@@ -229,7 +232,8 @@ export function createSqlTaskRepository<Bool>(
             description: data.description,
             completed: boolIn(false),
             archived: boolIn(false),
-            due_date: data.dueDate ?? null,
+            is_doc: boolIn(data.isDoc ?? false),
+            due_date: data.isDoc ? null : (data.dueDate ?? null),
             created_at: now,
             updated_at: now,
             completed_at: null,
@@ -278,10 +282,13 @@ export function createSqlTaskRepository<Bool>(
         tags: string[]
         completed: boolean
         archived: boolean
+        isDoc: boolean
         dueDate: string | null
       }>,
     ): Promise<Task> {
       const db = await ready()
+      // A doc is never done, archived or due
+      if (data.isDoc) data = { ...data, completed: false, archived: false, dueDate: null }
       const now = new Date().toISOString()
 
       // Only the given columns, no read-then-merge, so concurrent saves of
@@ -310,6 +317,7 @@ export function createSqlTaskRepository<Bool>(
           patch.archived_at = data.archived ? now : null
       }
       if (data.dueDate !== undefined) patch.due_date = data.dueDate
+      if (data.isDoc !== undefined) patch.is_doc = boolIn(data.isDoc)
 
       await db.transaction().execute(async (trx) => {
         const result = await trx
@@ -502,6 +510,7 @@ export function createSqlTaskRepository<Bool>(
               description: remap(item.description),
               completed: boolIn(item.completed),
               archived: boolIn(item.archived),
+              is_doc: boolIn(item.isDoc ?? false),
               due_date: item.dueDate ?? null,
               created_at: item.createdAt ?? item.completedAt ?? now,
               updated_at: item.updatedAt ?? now,

@@ -117,7 +117,12 @@ describe('parseJSONContent', () => {
     const result = parseJSONContent(json)
     expect(result[0].completed).toBe(false)
     expect(result[0].archived).toBe(false)
+    expect(result[0].isDoc).toBe(false)
     expect(result[0].dueDate).toBeNull()
+  })
+
+  it('keeps isDoc', () => {
+    expect(parseJSONContent(JSON.stringify([{ title: 'T', isDoc: true }]))[0].isDoc).toBe(true)
   })
 
   it('parses a valid ISO due date', () => {
@@ -169,6 +174,7 @@ describe('parseCSVContent', () => {
     expect(result[0].tags).toEqual([{ label: 'WIP', color: '' }])
     expect(result[0].completed).toBe(false)
     expect(result[0].archived).toBe(false)
+    expect(result[0].isDoc).toBe(false)
   })
 
   it('maps "Completed" status to completed=true', () => {

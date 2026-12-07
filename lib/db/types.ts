@@ -9,6 +9,7 @@ export interface TasksTable<Bool = number> {
   description: string
   completed: Bool
   archived: Bool
+  is_doc: Bool
   due_date: string | null
   created_at: string
   updated_at: string
@@ -60,6 +61,7 @@ export interface TaskRepository {
     description: string
     tags: string[]
     dueDate?: string | null
+    isDoc?: boolean
     urls?: { url: string; label: string }[]
   }): Promise<Task>
   updateTask(
@@ -70,6 +72,7 @@ export interface TaskRepository {
       tags: string[]
       completed: boolean
       archived: boolean
+      isDoc: boolean
       dueDate: string | null
     }>,
   ): Promise<Task>

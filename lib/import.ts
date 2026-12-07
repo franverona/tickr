@@ -21,6 +21,8 @@ export interface ImportedTask {
   tags: ImportedTag[]
   completed: boolean
   archived: boolean
+  // Missing in exports from before doc items
+  isDoc?: boolean
   dueDate: string | null
   links: ImportedLink[]
   // Missing or unparseable timestamps fall back to the import time
@@ -132,6 +134,7 @@ export function parseJSONContent(content: string): ImportedTask[] {
           : [],
         completed: t.completed === true,
         archived: t.archived === true,
+        isDoc: t.isDoc === true,
         dueDate: isDueDate(t.dueDate) ? t.dueDate : null,
         links: Array.isArray(t.links)
           ? t.links.map(parseLinkEntry).filter((x): x is ImportedLink => x !== null)
@@ -192,6 +195,7 @@ export function parseCSVContent(content: string): ImportedTask[] {
   // Older exports only have Status, which can't say "completed and archived"
   const completedIdx = col('completed')
   const archivedIdx = col('archived')
+  const isDocIdx = col('is doc')
 
   return rows
     .slice(1)
@@ -214,6 +218,7 @@ export function parseCSVContent(content: string): ImportedTask[] {
           archivedIdx !== -1
             ? row[archivedIdx]?.trim().toLowerCase() === 'true'
             : status === 'archived',
+        isDoc: cell(row, isDocIdx)?.trim().toLowerCase() === 'true',
         dueDate: isDueDate(dueDate) ? dueDate : null,
         links: linksIdx !== -1 ? parseCSVList(row[linksIdx]).map(parseCSVLinkCell) : [],
         createdAt: parseTimestamp(cell(row, createdIdx)),

@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import type { Task } from '@/lib/types'
+import type { Task, TaskTab } from '@/lib/types'
 
 interface Command {
   id: string
@@ -14,6 +14,7 @@ interface CommandPaletteProps {
   tasks: Task[]
   onClose: () => void
   onNewTask: () => void
+  onNewDoc: () => void
   onOpenSearch: () => void
   onOpenTags: () => void
   onExport: (format: 'json' | 'csv') => void
@@ -23,13 +24,14 @@ interface CommandPaletteProps {
   sortByDue: boolean
   onToggleSortByDue: () => void
   onCopyLast7Days: () => void
-  onGoToTab: (tab: 'active' | 'done' | 'archived') => void
+  onGoToTab: (tab: TaskTab) => void
 }
 
 export default function CommandPalette({
   tasks,
   onClose,
   onNewTask,
+  onNewDoc,
   onOpenSearch,
   onOpenTags,
   onExport,
@@ -59,6 +61,7 @@ export default function CommandPalette({
 
   const commands: Command[] = [
     { id: 'new-task', label: 'New Task', hint: 'N', action: onNewTask },
+    { id: 'new-doc', label: 'New Doc', action: onNewDoc },
     { id: 'search', label: 'Search Tasks', hint: '/', action: onOpenSearch },
     { id: 'tags', label: 'Manage Tags', action: onOpenTags },
     { id: 'export-json', label: 'Export as JSON', action: () => onExport('json') },
@@ -68,6 +71,7 @@ export default function CommandPalette({
     { id: 'go-active', label: 'Go to Active', action: () => onGoToTab('active') },
     { id: 'go-done', label: 'Go to Done', action: () => onGoToTab('done') },
     { id: 'go-archived', label: 'Go to Archived', action: () => onGoToTab('archived') },
+    { id: 'go-docs', label: 'Go to Docs', action: () => onGoToTab('docs') },
     {
       id: 'sort-due',
       label: sortByDue ? 'Sort Active manually' : 'Sort Active by due date',

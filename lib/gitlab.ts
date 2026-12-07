@@ -51,7 +51,7 @@ export function mapMrState(mr: { state: string; draft?: boolean }): LinkStatus |
   return undefined
 }
 
-// Syncs the non-archived, not yet merged/closed GitLab MR links not checked in the last
+// Syncs the non-archived, non-doc, not yet merged/closed GitLab MR links not checked in the last
 // SYNC_INTERVAL_MS, so callers can trigger it freely. Never throws: failures keep the stored
 // statuses. Returns the links it changed.
 export async function syncGitlabStatuses(repo: TaskRepository): Promise<LinkStatusChange[]> {
@@ -67,7 +67,7 @@ export async function syncGitlabStatuses(repo: TaskRepository): Promise<LinkStat
     // No await from here until every picked link is marked, so concurrent calls don't overlap
     const now = Date.now()
     for (const task of tasks) {
-      if (task.archived) continue
+      if (task.archived || task.isDoc) continue
       for (const link of task.urls) {
         if (link.status === 'merged' || link.status === 'closed') continue
         if (now - (checkedAt.get(`${link.id} ${link.url}`) ?? 0) < SYNC_INTERVAL_MS) continue

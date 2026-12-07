@@ -25,6 +25,7 @@ async function runMigrations(db: Kysely<PgDbSchema>): Promise<void> {
     .addColumn('description', 'text', (c) => c.notNull().defaultTo(''))
     .addColumn('completed', 'boolean', (c) => c.notNull().defaultTo(false))
     .addColumn('archived', 'boolean', (c) => c.notNull().defaultTo(false))
+    .addColumn('is_doc', 'boolean', (c) => c.notNull().defaultTo(false))
     .addColumn('due_date', 'text')
     .addColumn('created_at', 'text', (c) => c.notNull())
     .addColumn('updated_at', 'text', (c) => c.notNull())
@@ -32,6 +33,10 @@ async function runMigrations(db: Kysely<PgDbSchema>): Promise<void> {
     .addColumn('archived_at', 'text')
     .addColumn('sort_order', 'integer')
     .execute()
+  // Databases created before doc items
+  await sql`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS is_doc boolean NOT NULL DEFAULT false`.execute(
+    db,
+  )
 
   await db.schema
     .createTable('tags')

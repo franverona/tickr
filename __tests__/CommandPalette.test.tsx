@@ -8,6 +8,7 @@ function renderPalette(overrides: Partial<Parameters<typeof CommandPalette>[0]> 
   const handlers = {
     onClose: vi.fn(),
     onNewTask: vi.fn(),
+    onNewDoc: vi.fn(),
     onOpenSearch: vi.fn(),
     onOpenTags: vi.fn(),
     onExport: vi.fn(),
