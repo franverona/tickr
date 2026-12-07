@@ -1001,7 +1001,7 @@ export default function Page() {
   return (
     <div className="bg-surface-900 flex h-screen flex-col overflow-hidden">
       {/* Top bar */}
-      <header className="border-surface-700 bg-surface-900 flex shrink-0 items-center gap-2 border-b px-[max(0.75rem,calc((100%-90rem)/2+0.75rem))] py-2.5 sm:gap-3">
+      <header className="border-surface-700 bg-surface-900 flex shrink-0 items-center gap-2 border-b px-[max(0.75rem,calc((100%-100rem)/2+0.75rem))] py-2.5 sm:gap-3">
         <div className="mr-1 flex items-center gap-2">
           <Logo size={22} />
           <h1 className="text-surface-100 text-base font-bold tracking-tight">Tickr</h1>
@@ -1271,7 +1271,7 @@ export default function Page() {
       </header>
 
       {/* Body */}
-      <div className="mx-auto flex min-h-0 w-full max-w-360 flex-1">
+      <div className="mx-auto flex min-h-0 w-full max-w-400 flex-1">
         {/* Task list */}
         <div
           className={`border-surface-700 flex shrink-0 flex-col ${
