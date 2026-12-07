@@ -30,6 +30,7 @@ package-lock.json
 next-env.d.ts
 
 .playwright-mcp
+.vitest/
 .claude/settings.local.json
 .paul
 
