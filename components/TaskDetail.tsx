@@ -30,6 +30,7 @@ import { getDueStatus } from '@/lib/dates'
 import { isReviewLink } from '@/lib/standup'
 import { suggestLabel } from '@/lib/suggestLabel'
 import DocIcon from './DocIcon'
+import CloseIcon from './CloseIcon'
 import HistoryTimeline from './HistoryTimeline'
 
 interface TaskDetailProps {
@@ -1220,9 +1221,7 @@ export default function TaskDetail({
             onClick={onClose}
             className="text-surface-400 hover:bg-surface-800 hover:text-surface-100 flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-xs font-medium transition-colors"
           >
-            <span aria-hidden="true" className="text-base leading-none">
-              ×
-            </span>
+            <CloseIcon />
             Close
           </button>
         )}
