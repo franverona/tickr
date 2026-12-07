@@ -17,6 +17,8 @@ interface FirestoreTaskDoc {
   urls: TaskUrl[]
   completed: boolean
   archived: boolean
+  // Absent on docs written before doc items
+  isDoc?: boolean
   dueDate: string | null
   createdAt: string
   updatedAt: string
@@ -33,7 +35,7 @@ interface FirestoreTagDoc {
 
 function docToTask(doc: DocumentSnapshot): Task {
   const data = doc.data() as FirestoreTaskDoc
-  return { id: doc.id, ...data }
+  return { id: doc.id, ...data, isDoc: data.isDoc ?? false }
 }
 
 // Firestore caps a document at 1 MiB, and description is the only field that
@@ -152,6 +154,7 @@ export class FirestoreTaskRepository implements TaskRepository {
     description: string
     tags: string[]
     dueDate?: string | null
+    isDoc?: boolean
     urls?: { url: string; label: string }[]
   }): Promise<Task> {
     assertDescriptionFits(data.description)
@@ -171,7 +174,8 @@ export class FirestoreTaskRepository implements TaskRepository {
       urls,
       completed: false,
       archived: false,
-      dueDate: data.dueDate ?? null,
+      isDoc: data.isDoc ?? false,
+      dueDate: data.isDoc ? null : (data.dueDate ?? null),
       createdAt: now,
       updatedAt: now,
       completedAt: null,
@@ -190,7 +194,7 @@ export class FirestoreTaskRepository implements TaskRepository {
       trx.set(this.tasksCol.doc(id), docData)
     })
 
-    return { id, ...docData }
+    return { id, ...docData, isDoc: docData.isDoc ?? false }
   }
 
   async updateTask(
@@ -201,10 +205,13 @@ export class FirestoreTaskRepository implements TaskRepository {
       tags: string[]
       completed: boolean
       archived: boolean
+      isDoc: boolean
       dueDate: string | null
     }>,
   ): Promise<Task> {
     await this.ready()
+    // A doc is never done, archived or due
+    if (data.isDoc) data = { ...data, completed: false, archived: false, dueDate: null }
     const now = new Date().toISOString()
     const ref = this.tasksCol.doc(id)
     const current = await ref.get()
@@ -218,6 +225,7 @@ export class FirestoreTaskRepository implements TaskRepository {
     }
     if (data.tags !== undefined) update.tags = [...new Set(data.tags)]
     if (data.dueDate !== undefined) update.dueDate = data.dueDate
+    if (data.isDoc !== undefined) update.isDoc = data.isDoc
     // Timestamps record when a flag flipped, not every time it's set
     if (data.completed !== undefined) {
       update.completed = data.completed
@@ -386,6 +394,7 @@ export class FirestoreTaskRepository implements TaskRepository {
           })),
           completed: item.completed,
           archived: item.archived,
+          isDoc: item.isDoc ?? false,
           dueDate: item.dueDate ?? null,
           createdAt: item.createdAt ?? item.completedAt ?? now,
           updatedAt: item.updatedAt ?? now,

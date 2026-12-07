@@ -16,6 +16,7 @@ function makeTask(overrides: Partial<Task> = {}): Task {
     tags: [],
     completed: false,
     archived: false,
+    isDoc: false,
     dueDate: null,
     createdAt: '2024-01-01T00:00:00.000Z',
     updatedAt: '2024-01-01T00:00:00.000Z',
@@ -60,6 +61,7 @@ describe('exportToJSON', () => {
         'tags',
         'completed',
         'archived',
+        'isDoc',
         'dueDate',
         'createdAt',
         'updatedAt',
@@ -87,7 +89,7 @@ describe('exportToCSV', () => {
   it('produces a header row followed by data rows', () => {
     const lines = exportToCSV([makeTask()], TAGS).split('\n')
     expect(lines[0]).toBe(
-      'Title,Tags,Status,Completed,Archived,Due Date,Description,Created At,Updated At,Completed At,Archived At,Links',
+      'Title,Tags,Status,Completed,Archived,Is Doc,Due Date,Description,Created At,Updated At,Completed At,Archived At,Links',
     )
     expect(lines).toHaveLength(2)
   })
@@ -110,6 +112,11 @@ describe('exportToCSV', () => {
     const task = makeTask({ urls: [{ id: 'u1', url: 'https://example.com', label: 'Example' }] })
     const rows = exportToCSV([task], TAGS).split('\n')
     expect(rows[1]).toContain('Example::https://example.com')
+  })
+
+  it('round-trips a doc through CSV', () => {
+    const csv = exportToCSV([makeTask({ isDoc: true }), makeTask({ title: 'Task' })], TAGS)
+    expect(parseCSVContent(csv).map((t) => t.isDoc)).toEqual([true, false])
   })
 
   it('marks active task as "Active"', () => {

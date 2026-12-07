@@ -5,6 +5,8 @@ export function isLinkStatus(value: unknown): value is LinkStatus {
   return value === 'draft' || value === 'merged' || value === 'closed'
 }
 
+export type TaskTab = 'active' | 'done' | 'archived' | 'docs'
+
 export interface TaskUrl {
   id: string
   url: string
@@ -19,6 +21,7 @@ export interface Task {
   tags: string[]
   completed: boolean
   archived: boolean
+  isDoc: boolean
   dueDate: string | null
   createdAt: string
   updatedAt: string

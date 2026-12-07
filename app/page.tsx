@@ -1,7 +1,7 @@
 'use client'
 
 import { Fragment, useState, useEffect, useRef } from 'react'
-import type { Tag, Task } from '@/lib/types'
+import type { Tag, Task, TaskTab } from '@/lib/types'
 import {
   getTasks,
   getTags,
@@ -23,6 +23,7 @@ import ImportModal from '@/components/ImportModal'
 import ShortcutsModal from '@/components/ShortcutsModal'
 import CommandPalette from '@/components/CommandPalette'
 import Logo from '@/components/Logo'
+import DocIcon from '@/components/DocIcon'
 import { exportToZip } from '@/lib/export'
 import {
   doneSummary,
@@ -40,13 +41,14 @@ const SIDEBAR_COLLAPSED_STORAGE_KEY = 'tickr:sidebarCollapsed'
 const DUE_NOTIFY_STORAGE_KEY = 'tickr:last-due-notify'
 const SORT_BY_DUE_STORAGE_KEY = 'tickr:sortActiveByDue'
 
-function taskStatus(task: Task): 'active' | 'done' | 'archived' {
+function taskStatus(task: Task): TaskTab {
+  if (task.isDoc) return 'docs'
   if (task.archived) return 'archived'
   if (task.completed) return 'done'
   return 'active'
 }
 
-const STATUS_ORDER = { active: 0, done: 1, archived: 2 } as const
+const STATUS_ORDER = { active: 0, done: 1, archived: 2, docs: 3 } as const
 
 const TAB_LABELS = { active: 'Active', done: 'Done', archived: 'Archived' } as const
 
@@ -66,7 +68,9 @@ export default function Page() {
   const [loadError, setLoadError] = useState(false)
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null)
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false)
-  const [tab, setTab] = useState<'active' | 'done' | 'archived'>('active')
+  const [tab, setTab] = useState<TaskTab>('active')
+  // Where the Docs view's back button returns to
+  const [lastTaskTab, setLastTaskTab] = useState<Exclude<TaskTab, 'docs'>>('active')
   const [searchQuery, setSearchQuery] = useState('')
   // Tasks must have every selected tag
   const [tagFilter, setTagFilter] = useState<string[]>([])
@@ -145,6 +149,7 @@ export default function Page() {
   useEffect(() => {
     /* eslint-disable react-hooks/set-state-in-effect */
     const savedTab = localStorage.getItem(TAB_STORAGE_KEY)
+    if (savedTab === 'docs') setTab(savedTab)
     if (savedTab === 'active' || savedTab === 'done' || savedTab === 'archived') setTab(savedTab)
     const savedTaskId = localStorage.getItem(SELECTED_TASK_STORAGE_KEY)
     if (savedTaskId) setSelectedTaskId(savedTaskId)
@@ -471,29 +476,25 @@ export default function Page() {
     }
   }
 
-  const tabCounts = {
-    active: tasks.filter((t) => taskStatus(t) === 'active').length,
-    done: tasks.filter((t) => taskStatus(t) === 'done').length,
-    archived: tasks.filter((t) => taskStatus(t) === 'archived').length,
-  }
+  const tabCounts = { active: 0, done: 0, archived: 0, docs: 0 }
+  for (const t of tasks) tabCounts[taskStatus(t)]++
 
   const tabTasks = tasks.filter((task) => {
     if (isSearching) {
       return (
-        task.title.toLowerCase().includes(query) ||
-        task.description.toLowerCase().includes(query) ||
-        task.tags.some((id) => tagLabelById.get(id)?.includes(query)) ||
+        // Each section searches its own items
+        task.isDoc === (tab === 'docs') &&
         // URLs too: Jira keys and MR numbers often only appear there
-        task.urls.some(
-          (url) => url.label.toLowerCase().includes(query) || url.url.toLowerCase().includes(query),
-        )
+        (task.title.toLowerCase().includes(query) ||
+          task.description.toLowerCase().includes(query) ||
+          task.tags.some((id) => tagLabelById.get(id)?.includes(query)) ||
+          task.urls.some(
+            (url) =>
+              url.label.toLowerCase().includes(query) || url.url.toLowerCase().includes(query),
+          ))
       )
     }
-    return tab === 'active'
-      ? !task.completed && !task.archived
-      : tab === 'done'
-        ? task.completed && !task.archived
-        : task.archived
+    return taskStatus(task) === tab
   })
 
   // Active filters stay listed even if their last task just left this tab,
@@ -520,6 +521,7 @@ export default function Page() {
       if (isSearching) return STATUS_ORDER[taskStatus(a)] - STATUS_ORDER[taskStatus(b)]
       if (tab === 'done') return (b.completedAt ?? '').localeCompare(a.completedAt ?? '')
       if (tab === 'archived') return (b.archivedAt ?? '').localeCompare(a.archivedAt ?? '')
+      if (tab === 'docs') return b.updatedAt.localeCompare(a.updatedAt)
       // Undated tasks last, in manual order (the sort is stable)
       if (sortByDue) return (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999')
       return 0
@@ -528,7 +530,7 @@ export default function Page() {
   // Week groups in one pass: filtering per header was O(tasks × weeks) each render
   const taskGroup = new Map<string, string>()
   const groupMembers = new Map<string, Task[]>()
-  if (tab !== 'active' && !isSearching) {
+  if ((tab === 'done' || tab === 'archived') && !isSearching) {
     for (const t of filteredTasks) {
       const group = historyGroup(tab === 'done' ? t.completedAt : t.archivedAt)
       taskGroup.set(t.id, group)
@@ -555,9 +557,10 @@ export default function Page() {
     // Search, the palette and mentions open tasks from any tab, so only a change
     // of status (not any save) means the task has left the list being viewed.
     const previous = tasks.find((t) => t.id === updated.id)
-    const statusChanged =
-      previous?.completed !== updated.completed || previous?.archived !== updated.archived
-    if (previous && previous.completed !== updated.completed) {
+    const statusChanged = !!previous && taskStatus(previous) !== taskStatus(updated)
+    if (previous && previous.isDoc !== updated.isDoc) {
+      showToast(updated.isDoc ? 'Converted to doc' : 'Converted to task', 'success')
+    } else if (previous && previous.completed !== updated.completed) {
       if (updated.completed) {
         showToast('Task marked as done', 'success', () =>
           undoStatusChange([updated.id], { completed: false }),
@@ -570,14 +573,8 @@ export default function Page() {
         )
       } else showToast('Task unarchived', 'success')
     }
-    if (updated.id === selectedTaskId && previous && statusChanged && !isSearching) {
-      const stillInTab =
-        tab === 'active'
-          ? !updated.completed && !updated.archived
-          : tab === 'done'
-            ? updated.completed && !updated.archived
-            : updated.archived
-      if (!stillInTab) setSelectedTaskId(null)
+    if (updated.id === selectedTaskId && statusChanged && !isSearching) {
+      if (taskStatus(updated) !== tab) setSelectedTaskId(null)
     }
   }
 
@@ -589,7 +586,7 @@ export default function Page() {
 
   function handleTaskCreated(task: Task) {
     setTasks((prev) => [task, ...prev])
-    setTab('active')
+    setTab(task.isDoc ? 'docs' : 'active')
     setTagFilter([])
     // Otherwise a non-matching search hides the task that just opened
     setSearchQuery('')
@@ -709,6 +706,7 @@ export default function Page() {
         description: source.description,
         tags: source.tags,
         dueDate: source.dueDate,
+        isDoc: source.isDoc,
         urls: source.urls.map(({ url, label }) => ({ url, label })),
       })
       handleTaskCreated(copy)
@@ -727,6 +725,25 @@ export default function Page() {
       showToast('Copied as Markdown', 'success')
     } catch {
       showToast('Failed to copy', 'error')
+    }
+  }
+
+  function goToTab(t: TaskTab) {
+    if (t === 'docs' && tab !== 'docs') setLastTaskTab(tab)
+    setTab(t)
+    setTagFilter([])
+    setSelectedTaskId(null)
+    cancelSelectMode()
+  }
+
+  async function handleContextMenuToggleDoc() {
+    const task = tasks.find((t) => t.id === contextMenu?.taskId)
+    setContextMenu(null)
+    if (!task) return
+    try {
+      handleTaskUpdated(await updateTask(task.id, { isDoc: !task.isDoc }))
+    } catch {
+      showToast('Failed to update task', 'error')
     }
   }
 
@@ -778,6 +795,7 @@ export default function Page() {
         description: '',
         tags: [...new Set([...tagFilter, ...quickTags, ...tagIds])],
         dueDate,
+        isDoc: tab === 'docs',
       })
       setTasks((prev) => [task, ...prev])
       setSelectedTaskId(task.id)
@@ -828,7 +846,7 @@ export default function Page() {
       reopen: ['done'],
       archive: ['active', 'done'],
       unarchive: ['archived'],
-      delete: ['active', 'done', 'archived'],
+      delete: ['active', 'done', 'archived', 'docs'],
       // Completed tasks show no due status, so only active ones are rescheduled
       due: ['active'],
     }[action]
@@ -961,6 +979,53 @@ export default function Page() {
             onChange={handleImportFile}
           />
 
+          <div
+            role="group"
+            aria-label="View"
+            className="border-surface-600 flex h-8 items-center rounded-lg border p-0.5"
+          >
+            {(['tasks', 'docs'] as const).map((view) => {
+              const isCurrent = (tab === 'docs') === (view === 'docs')
+              return (
+                <button
+                  key={view}
+                  onClick={() => {
+                    if (!isCurrent) goToTab(view === 'docs' ? 'docs' : lastTaskTab)
+                  }}
+                  aria-pressed={isCurrent}
+                  aria-label={view === 'docs' ? 'Docs' : 'Tasks'}
+                  title={view === 'docs' ? 'Docs' : 'Tasks'}
+                  className={`flex h-full items-center gap-1.5 rounded-md px-2 text-xs font-medium transition-colors ${
+                    isCurrent
+                      ? `text-surface-100 ${view === 'docs' ? 'bg-violet-400/15' : 'bg-sky-400/15'}`
+                      : 'text-surface-400 hover:text-surface-100'
+                  }`}
+                >
+                  {view === 'docs' ? (
+                    <DocIcon className="text-violet-400" />
+                  ) : (
+                    <svg
+                      className="text-sky-400"
+                      width="12"
+                      height="12"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <rect x="3" y="3" width="18" height="18" rx="3" />
+                      <polyline points="8 12 11 15 16 9" />
+                    </svg>
+                  )}
+                  <span className="hidden sm:inline">{view === 'docs' ? 'Docs' : 'Tasks'}</span>
+                </button>
+              )
+            })}
+          </div>
+
           {/* Search */}
           {isSearchOpen ? (
             <div className="relative">
@@ -979,7 +1044,7 @@ export default function Page() {
                     setIsSearchOpen(false)
                   }
                 }}
-                placeholder="Search tasks…"
+                placeholder={tab === 'docs' ? 'Search docs…' : 'Search tasks…'}
                 className="border-surface-600 bg-surface-800 text-surface-100 placeholder-surface-500 focus:border-surface-400 h-8 w-28 rounded-lg border px-2.5 pr-7 text-sm focus:outline-none sm:w-44"
               />
               {searchQuery && (
@@ -1159,7 +1224,7 @@ export default function Page() {
             className="bg-primary-600 text-surface-900 hover:bg-primary-500 flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors"
           >
             <span className="text-base leading-none">+</span>
-            <span className="hidden sm:inline">New Task</span>
+            <span className="hidden sm:inline">{tab === 'docs' ? 'New Doc' : 'New Task'}</span>
           </button>
         </div>
       </header>
@@ -1323,29 +1388,33 @@ export default function Page() {
           ) : (
             <>
               <div className="border-surface-700 flex h-12 items-center border-b px-3 sm:px-4">
-                <div className="flex h-full gap-4 sm:gap-5">
-                  {(['active', 'done', 'archived'] as const).map((t) => (
-                    <button
-                      key={t}
-                      onClick={() => {
-                        setTab(t)
-                        setTagFilter([])
-                        setSelectedTaskId(null)
-                        cancelSelectMode()
-                      }}
-                      className={`flex h-full items-center gap-1.5 border-b-2 text-xs font-medium transition-colors ${
-                        tab === t
-                          ? 'border-surface-300 text-surface-100'
-                          : 'text-surface-400 hover:text-surface-200 border-transparent'
-                      }`}
-                    >
-                      {TAB_LABELS[t]}
-                      {!isLoading && (
-                        <span className="text-surface-500 font-normal">{tabCounts[t]}</span>
-                      )}
-                    </button>
-                  ))}
-                </div>
+                {tab === 'docs' ? (
+                  <div className="flex h-full items-center gap-1.5 text-xs font-medium">
+                    <span className="text-surface-100">Docs</span>
+                    {!isLoading && (
+                      <span className="text-surface-500 font-normal">{tabCounts.docs}</span>
+                    )}
+                  </div>
+                ) : (
+                  <div className="flex h-full gap-4 sm:gap-5">
+                    {(['active', 'done', 'archived'] as const).map((t) => (
+                      <button
+                        key={t}
+                        onClick={() => goToTab(t)}
+                        className={`flex h-full items-center gap-1.5 border-b-2 text-xs font-medium transition-colors ${
+                          tab === t
+                            ? 'border-surface-300 text-surface-100'
+                            : 'text-surface-400 hover:text-surface-200 border-transparent'
+                        }`}
+                      >
+                        {TAB_LABELS[t]}
+                        {!isLoading && (
+                          <span className="text-surface-500 font-normal">{tabCounts[t]}</span>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 <div className="ml-auto flex h-full items-center gap-3 border-b-2 border-transparent pl-3">
                   {tab === 'active' && !isSearching && (
                     <button
@@ -1453,58 +1522,66 @@ export default function Page() {
 
           {/* key: each tab starts at the top instead of inheriting the last tab's scroll */}
           <div key={tab} className="flex-1 overflow-y-auto p-3">
-            {tab === 'active' && !isSearching && !isSelectMode && !isLoading && !hasNoTasks && (
-              <form
-                onSubmit={handleQuickAdd}
-                onFocus={() => setIsQuickFocused(true)}
-                onBlur={(e) => {
-                  if (!e.currentTarget.contains(e.relatedTarget)) setIsQuickFocused(false)
-                }}
-                className="mb-3"
-              >
-                <textarea
-                  rows={1}
-                  value={quickTitle}
-                  onChange={(e) => setQuickTitle(e.target.value.replace(/\s*\n\s*/g, ' '))}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
-                      e.preventDefault()
-                      e.currentTarget.form?.requestSubmit()
-                    }
-                    if (e.key === 'Escape') {
-                      setQuickTitle('')
-                      setQuickTags([])
-                      e.currentTarget.blur()
-                    }
+            {(tab === 'active' || tab === 'docs') &&
+              !isSearching &&
+              !isSelectMode &&
+              !isLoading &&
+              !hasNoTasks && (
+                <form
+                  onSubmit={handleQuickAdd}
+                  onFocus={() => setIsQuickFocused(true)}
+                  onBlur={(e) => {
+                    if (!e.currentTarget.contains(e.relatedTarget)) setIsQuickFocused(false)
                   }}
-                  readOnly={isQuickAdding}
-                  aria-label="Quick add task"
-                  placeholder="Add a task and press Enter… (end with !fri to set a due date, #tag to tag it)"
-                  className={`border-surface-700 bg-surface-800 text-surface-100 placeholder-surface-500 focus:border-surface-400 block w-full resize-none rounded-lg border px-3 text-sm focus:outline-none ${
-                    isQuickFocused
-                      ? 'field-sizing-content min-h-16 py-2.5'
-                      : 'h-[38px] truncate py-2 whitespace-nowrap'
-                  }`}
-                />
-                {(isQuickFocused || quickTags.length > 0) && (
-                  // Keeps focus in the textarea when a chip is clicked, so typing can go on
-                  <div
-                    className="mt-2"
-                    onMouseDown={(e) => {
-                      if (!(e.target instanceof HTMLInputElement)) e.preventDefault()
+                  className="mb-3"
+                >
+                  <textarea
+                    rows={1}
+                    value={quickTitle}
+                    onChange={(e) => setQuickTitle(e.target.value.replace(/\s*\n\s*/g, ' '))}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                        e.preventDefault()
+                        e.currentTarget.form?.requestSubmit()
+                      }
+                      if (e.key === 'Escape') {
+                        setQuickTitle('')
+                        setQuickTags([])
+                        e.currentTarget.blur()
+                      }
                     }}
-                  >
-                    <TagSelector
-                      tags={tags}
-                      selected={quickTags}
-                      onChange={setQuickTags}
-                      onTagCreated={handleTagCreated}
-                      collapsible
-                    />
-                  </div>
-                )}
-              </form>
-            )}
+                    readOnly={isQuickAdding}
+                    aria-label="Quick add task"
+                    placeholder={
+                      tab === 'docs'
+                        ? 'Add a doc and press Enter… (#tag to tag it)'
+                        : 'Add a task and press Enter… (end with !fri to set a due date, #tag to tag it)'
+                    }
+                    className={`border-surface-700 bg-surface-800 text-surface-100 placeholder-surface-500 focus:border-surface-400 block w-full resize-none rounded-lg border px-3 text-sm focus:outline-none ${
+                      isQuickFocused
+                        ? 'field-sizing-content min-h-16 py-2.5'
+                        : 'h-[38px] truncate py-2 whitespace-nowrap'
+                    }`}
+                  />
+                  {(isQuickFocused || quickTags.length > 0) && (
+                    // Keeps focus in the textarea when a chip is clicked, so typing can go on
+                    <div
+                      className="mt-2"
+                      onMouseDown={(e) => {
+                        if (!(e.target instanceof HTMLInputElement)) e.preventDefault()
+                      }}
+                    >
+                      <TagSelector
+                        tags={tags}
+                        selected={quickTags}
+                        onChange={setQuickTags}
+                        onTagCreated={handleTagCreated}
+                        collapsible
+                      />
+                    </div>
+                  )}
+                </form>
+              )}
             {loadError ? (
               <div
                 role="alert"
@@ -1553,7 +1630,9 @@ export default function Page() {
                           ? 'No completed tasks yet'
                           : tab === 'archived'
                             ? 'No archived tasks'
-                            : 'No active tasks'}
+                            : tab === 'docs'
+                              ? 'No docs yet'
+                              : 'No active tasks'}
                 </p>
               </div>
             ) : tab === 'active' &&
@@ -1692,7 +1771,7 @@ export default function Page() {
                         showStatus={isSearching}
                         compact={compactCards}
                         onToggleComplete={
-                          isSelectMode || task.archived
+                          isSelectMode || task.archived || task.isDoc
                             ? undefined
                             : () => applyTaskAction(task.id, task.completed ? 'reopen' : 'complete')
                         }
@@ -1733,6 +1812,7 @@ export default function Page() {
           onCreated={handleTaskCreated}
           onClose={() => setIsCreateOpen(false)}
           onTagCreated={handleTagCreated}
+          isDoc={tab === 'docs'}
         />
       )}
 
@@ -1760,7 +1840,14 @@ export default function Page() {
         <CommandPalette
           tasks={tasks}
           onClose={() => setIsPaletteOpen(false)}
-          onNewTask={() => setIsCreateOpen(true)}
+          onNewTask={() => {
+            if (tab === 'docs') goToTab(lastTaskTab)
+            setIsCreateOpen(true)
+          }}
+          onNewDoc={() => {
+            goToTab('docs')
+            setIsCreateOpen(true)
+          }}
           onOpenSearch={() => setIsSearchOpen(true)}
           onOpenTags={() => setIsTagsOpen(true)}
           onExport={handleExport}
@@ -1777,12 +1864,7 @@ export default function Page() {
               () => showToast('Failed to copy', 'error'),
             )
           }}
-          onGoToTab={(t) => {
-            setTab(t)
-            setTagFilter([])
-            setSelectedTaskId(null)
-            cancelSelectMode()
-          }}
+          onGoToTab={goToTab}
         />
       )}
 
@@ -1835,6 +1917,7 @@ export default function Page() {
           onDelete={() => handleContextMenuAction('delete')}
           onDuplicate={handleContextMenuDuplicate}
           onCopyMarkdown={handleContextMenuCopyMarkdown}
+          onToggleDoc={handleContextMenuToggleDoc}
           onClose={() => setContextMenu(null)}
           onSetDueDate={handleContextMenuDueDate}
           hasDueDate={!!contextTask?.dueDate}

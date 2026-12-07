@@ -3,6 +3,7 @@
 import { forwardRef } from 'react'
 import type { Tag, Task } from '@/lib/types'
 import TagBadge from './TagBadge'
+import DocIcon from './DocIcon'
 import { formatDueDate, formatTimestamp, getDueStatus } from '@/lib/dates'
 import { checklistProgress } from '@/lib/checklist'
 import { ticketLabel } from '@/lib/suggestLabel'
@@ -117,6 +118,7 @@ const TaskCard = forwardRef<HTMLButtonElement, TaskCardProps>(function TaskCard(
                 )}
               </span>
             )}
+            {task.isDoc && !selectMode && <DocIcon className="text-surface-400 mt-1 shrink-0" />}
             <span
               className={`text-sm leading-snug font-medium ${
                 task.completed ? 'text-surface-300' : 'text-surface-100'

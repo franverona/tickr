@@ -2,11 +2,12 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { quickDueDate } from '@/lib/dates'
+import type { TaskTab } from '@/lib/types'
 
 interface Props {
   x: number
   y: number
-  tab: 'active' | 'done' | 'archived'
+  tab: TaskTab
   onComplete: () => void
   onReopen: () => void
   onArchive: () => void
@@ -14,6 +15,7 @@ interface Props {
   onDelete: () => void
   onDuplicate: () => void
   onCopyMarkdown: () => void
+  onToggleDoc: () => void
   onClose: () => void
   /** Quick due dates, shown for active tasks only (completed ones aren't due) */
   onSetDueDate?: (dueDate: string | null) => void
@@ -31,6 +33,7 @@ export default function TaskContextMenu({
   onDelete,
   onDuplicate,
   onCopyMarkdown,
+  onToggleDoc,
   onClose,
   onSetDueDate,
   hasDueDate,
@@ -127,6 +130,9 @@ export default function TaskContextMenu({
         </button>
         <button role="menuitem" onClick={onCopyMarkdown} className={item}>
           Copy as Markdown
+        </button>
+        <button role="menuitem" onClick={onToggleDoc} className={item}>
+          {tab === 'docs' ? 'Convert to task' : 'Convert to doc'}
         </button>
         {tab === 'active' && onSetDueDate && (
           <>

@@ -47,6 +47,7 @@ export async function createTask(data: {
   description: string
   tags: string[]
   dueDate?: string | null
+  isDoc?: boolean
   urls?: { url: string; label: string }[]
 }): Promise<Task> {
   return getRepository().createTask(data)
@@ -60,6 +61,7 @@ export async function updateTask(
     tags: string[]
     completed: boolean
     archived: boolean
+    isDoc: boolean
     dueDate: string | null
   }>,
 ): Promise<Task> {
@@ -88,6 +90,7 @@ export async function updateTasks(
     tags: string[]
     completed: boolean
     archived: boolean
+    isDoc: boolean
     dueDate: string | null
   }>,
 ): Promise<BulkUpdateResult> {

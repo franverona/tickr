@@ -64,6 +64,11 @@ async function runMigrations(db: Kysely<DbSchema>): Promise<void> {
   } catch {
     // column already exists
   }
+  try {
+    await sql`ALTER TABLE tasks ADD COLUMN is_doc INTEGER NOT NULL DEFAULT 0`.execute(db)
+  } catch {
+    // column already exists
+  }
 
   // Backfill timestamps for tasks that are already done/archived from before
   // these columns existed, so they don't all sort as "oldest" together.
