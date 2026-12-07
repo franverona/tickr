@@ -5,6 +5,7 @@ import { importTasks } from '@/app/actions'
 import { ImportError, processImportZip } from '@/lib/import'
 import type { Tag, Task } from '@/lib/types'
 import { useFocusTrap } from '@/lib/useFocusTrap'
+import CloseIcon from './CloseIcon'
 
 const CONFIRM_PHRASE = 'DELETE'
 
@@ -78,9 +79,9 @@ export default function ImportModal({ file, onClose, onImported }: ImportModalPr
             onClick={onClose}
             disabled={isPending}
             aria-label="Close"
-            className="text-surface-400 hover:text-surface-100 text-xl leading-none transition-colors disabled:opacity-50"
+            className="text-surface-400 hover:text-surface-100 flex transition-colors disabled:opacity-50"
           >
-            ×
+            <CloseIcon size={16} />
           </button>
         </div>
 

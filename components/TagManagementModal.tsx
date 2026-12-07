@@ -5,6 +5,7 @@ import { updateTag, deleteTag } from '@/app/actions'
 import { COLOR_PALETTE } from '@/lib/constants'
 import type { Tag } from '@/lib/types'
 import TagBadge from './TagBadge'
+import CloseIcon from './CloseIcon'
 import { useFocusTrap } from '@/lib/useFocusTrap'
 
 interface TagManagementModalProps {
@@ -100,9 +101,9 @@ export default function TagManagementModal({
           <button
             onClick={onClose}
             aria-label="Close"
-            className="text-surface-400 hover:text-surface-100 text-xl leading-none transition-colors"
+            className="text-surface-400 hover:text-surface-100 flex transition-colors"
           >
-            ×
+            <CloseIcon size={16} />
           </button>
         </div>
 

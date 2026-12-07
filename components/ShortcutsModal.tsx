@@ -2,6 +2,7 @@
 
 import { useEffect, useId } from 'react'
 import { useFocusTrap } from '@/lib/useFocusTrap'
+import CloseIcon from './CloseIcon'
 
 interface ShortcutsModalProps {
   onClose: () => void
@@ -52,9 +53,9 @@ export default function ShortcutsModal({ onClose }: ShortcutsModalProps) {
           <button
             onClick={onClose}
             aria-label="Close"
-            className="text-surface-400 hover:text-surface-100 text-xl leading-none transition-colors"
+            className="text-surface-400 hover:text-surface-100 flex transition-colors"
           >
-            ×
+            <CloseIcon size={16} />
           </button>
         </div>
 

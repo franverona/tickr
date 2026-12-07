@@ -24,6 +24,7 @@ import ShortcutsModal from '@/components/ShortcutsModal'
 import CommandPalette from '@/components/CommandPalette'
 import Logo from '@/components/Logo'
 import DocIcon from '@/components/DocIcon'
+import CloseIcon from '@/components/CloseIcon'
 import { exportToZip } from '@/lib/export'
 import {
   doneSummary,
@@ -1262,9 +1263,21 @@ export default function Page() {
 
           <button
             onClick={() => setIsCreateOpen(true)}
+            aria-label={tab === 'docs' ? 'New Doc' : 'New Task'}
             className="bg-primary-600 text-surface-900 hover:bg-primary-500 flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors"
           >
-            <span className="text-base leading-none">+</span>
+            <svg
+              width="12"
+              height="12"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.5"
+              strokeLinecap="round"
+              aria-hidden="true"
+            >
+              <path d="M12 5v14M5 12h14" />
+            </svg>
             <span className="hidden sm:inline">{tab === 'docs' ? 'New Doc' : 'New Task'}</span>
           </button>
         </div>
@@ -1859,9 +1872,7 @@ export default function Page() {
                 onClick={() => setKeepPanelOpen(false)}
                 className="text-surface-400 hover:bg-surface-800 hover:text-surface-100 flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium transition-colors"
               >
-                <span aria-hidden="true" className="text-base leading-none">
-                  ×
-                </span>
+                <CloseIcon />
                 Close
               </button>
             </div>

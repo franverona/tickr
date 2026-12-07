@@ -4,6 +4,7 @@ import { useState, useRef, useEffect, useId } from 'react'
 import { createTask } from '@/app/actions'
 import type { Tag, Task } from '@/lib/types'
 import TagSelector from './TagSelector'
+import CloseIcon from './CloseIcon'
 import { sanitizeMarkdown } from '@/lib/markdown-sanitize'
 import { MDEditor, MarkdownLink } from './MdEditor'
 import { suggestLabel } from '@/lib/suggestLabel'
@@ -132,9 +133,9 @@ export default function CreateTaskModal({
           <button
             onClick={requestClose}
             aria-label="Close"
-            className="text-surface-400 hover:text-surface-100 text-xl leading-none transition-colors"
+            className="text-surface-400 hover:text-surface-100 flex transition-colors"
           >
-            ×
+            <CloseIcon size={16} />
           </button>
         </div>
 
@@ -198,9 +199,10 @@ export default function CreateTaskModal({
                       <button
                         type="button"
                         onClick={() => handleRemoveLink(i)}
-                        className="text-surface-400 hover:text-surface-100 shrink-0 text-base leading-none"
+                        aria-label="Remove link"
+                        className="text-surface-400 hover:text-surface-100 flex shrink-0"
                       >
-                        ×
+                        <CloseIcon />
                       </button>
                     </li>
                   ))}
