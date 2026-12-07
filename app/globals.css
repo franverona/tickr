@@ -27,6 +27,15 @@
   --foreground: #cdd6f4;
 }
 
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-surface-600) transparent;
+}
+
+*:hover {
+  scrollbar-color: var(--color-surface-500) transparent;
+}
+
 body {
   background: var(--background);
   color: var(--foreground);
