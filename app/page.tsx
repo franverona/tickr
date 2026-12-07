@@ -51,6 +51,43 @@ function taskStatus(task: Task): TaskTab {
 const STATUS_ORDER = { active: 0, done: 1, archived: 2, docs: 3 } as const
 
 const TAB_LABELS = { active: 'Active', done: 'Done', archived: 'Archived' } as const
+const TAB_STYLE = {
+  active: { icon: 'text-sky-400', current: 'bg-sky-400/15' },
+  done: { icon: 'text-emerald-400', current: 'bg-emerald-400/15' },
+  archived: { icon: 'text-amber-400', current: 'bg-amber-400/15' },
+} as const
+
+function TabIcon({ tab }: { tab: keyof typeof TAB_LABELS }) {
+  return (
+    <svg
+      width="12"
+      height="12"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className={TAB_STYLE[tab].icon}
+    >
+      {tab === 'active' ? (
+        <circle cx="12" cy="12" r="9" />
+      ) : tab === 'done' ? (
+        <>
+          <circle cx="12" cy="12" r="9" />
+          <polyline points="8 12 11 15 16 9" />
+        </>
+      ) : (
+        <>
+          <polyline points="21 8 21 21 3 21 3 8" />
+          <rect x="1" y="3" width="22" height="5" />
+          <line x1="10" y1="12" x2="14" y2="12" />
+        </>
+      )}
+    </svg>
+  )
+}
 
 function historyGroup(at: string | null): string {
   return at ? weekLabel(at) : 'Earlier'
@@ -68,6 +105,8 @@ export default function Page() {
   const [loadError, setLoadError] = useState(false)
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null)
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false)
+  // Switching tabs clears the open task but keeps the split layout, so the list doesn't jump
+  const [keepPanelOpen, setKeepPanelOpen] = useState(false)
   const [tab, setTab] = useState<TaskTab>('active')
   // Where the Docs view's back button returns to
   const [lastTaskTab, setLastTaskTab] = useState<Exclude<TaskTab, 'docs'>>('active')
@@ -282,8 +321,9 @@ export default function Page() {
           setIsMenuOpen(false)
           return
         }
-        if (!isTyping && !isModalOpen && selectedTaskId) {
+        if (!isTyping && !isModalOpen && (selectedTaskId || keepPanelOpen)) {
           setSelectedTaskId(null)
+          setKeepPanelOpen(false)
         }
         return
       }
@@ -318,6 +358,7 @@ export default function Page() {
     isTagsOpen,
     pendingImportFile,
     selectedTaskId,
+    keepPanelOpen,
     isMenuOpen,
     isShortcutsOpen,
     isPaletteOpen,
@@ -624,12 +665,12 @@ export default function Page() {
     if (src === null || over === null || src === over || over === src + 1) return
 
     // src/over index filteredTasks, which is unfiltered here (drag is off while searching or filtering)
-    const active = tasks.filter((t) => !t.completed && !t.archived)
+    const active = tasks.filter((t) => !t.completed && !t.archived && !t.isDoc)
     const reordered = [...active]
     const [item] = reordered.splice(src, 1)
     reordered.splice(over > src ? over - 1 : over, 0, item)
 
-    setTasks((prev) => [...reordered, ...prev.filter((t) => t.completed || t.archived)])
+    setTasks((prev) => [...reordered, ...prev.filter((t) => t.completed || t.archived || t.isDoc)])
     showToast('Saving order…', 'loading')
     try {
       await reorderTasks(reordered.map((t) => t.id))
@@ -732,6 +773,7 @@ export default function Page() {
     if (t === 'docs' && tab !== 'docs') setLastTaskTab(tab)
     setTab(t)
     setTagFilter([])
+    if (selectedTaskId) setKeepPanelOpen(true)
     setSelectedTaskId(null)
     cancelSelectMode()
   }
@@ -952,15 +994,14 @@ export default function Page() {
   }
 
   const hasNoTasks = !isLoading && tasks.length === 0
-  const compactCards = selectedTask !== null
-  const listClass = `grid gap-2 ${
-    compactCards ? 'grid-cols-1' : 'grid-cols-1 md:grid-cols-[repeat(auto-fill,minmax(18rem,1fr))]'
-  }`
+  const isPanelOpen = selectedTask !== null || keepPanelOpen
+  const compactCards = isPanelOpen
+  const listClass = 'grid grid-cols-1 gap-1.5'
 
   return (
     <div className="bg-surface-900 flex h-screen flex-col overflow-hidden">
       {/* Top bar */}
-      <header className="border-surface-700 bg-surface-900 flex shrink-0 items-center gap-2 border-b px-3 py-2.5 sm:gap-3 sm:px-4">
+      <header className="border-surface-700 bg-surface-900 flex shrink-0 items-center gap-2 border-b px-[max(0.75rem,calc((100%-90rem)/2+0.75rem))] py-2.5 sm:gap-3">
         <div className="mr-1 flex items-center gap-2">
           <Logo size={22} />
           <h1 className="text-surface-100 text-base font-bold tracking-tight">Tickr</h1>
@@ -1230,7 +1271,7 @@ export default function Page() {
       </header>
 
       {/* Body */}
-      <div className="flex min-h-0 flex-1">
+      <div className="mx-auto flex min-h-0 w-full max-w-360 flex-1">
         {/* Task list */}
         <div
           className={`border-surface-700 flex shrink-0 flex-col ${
@@ -1238,11 +1279,13 @@ export default function Page() {
               ? isSidebarCollapsed
                 ? 'hidden'
                 : 'hidden border-r md:flex md:w-100'
-              : 'flex w-full'
+              : isPanelOpen
+                ? 'flex w-full md:w-100 md:border-r'
+                : 'flex w-full'
           }`}
         >
           {isSelectMode ? (
-            <div className="border-surface-700 flex min-h-12 flex-col justify-center gap-1.5 border-b px-3 py-2 sm:px-4">
+            <div className="flex min-h-12 flex-col justify-center gap-1.5 px-3 py-2">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
                   <span className="text-surface-300 text-xs font-medium">
@@ -1387,35 +1430,42 @@ export default function Page() {
             </div>
           ) : (
             <>
-              <div className="border-surface-700 flex h-12 items-center border-b px-3 sm:px-4">
+              <div className="flex h-12 items-center px-3">
                 {tab === 'docs' ? (
-                  <div className="flex h-full items-center gap-1.5 text-xs font-medium">
+                  <div className="flex h-7 items-center gap-1.5 rounded-full bg-violet-400/15 px-3 text-xs font-medium">
+                    <DocIcon className="text-violet-400" />
                     <span className="text-surface-100">Docs</span>
                     {!isLoading && (
                       <span className="text-surface-500 font-normal">{tabCounts.docs}</span>
                     )}
                   </div>
                 ) : (
-                  <div className="flex h-full gap-4 sm:gap-5">
+                  <div className="flex items-center gap-1.5">
                     {(['active', 'done', 'archived'] as const).map((t) => (
                       <button
                         key={t}
                         onClick={() => goToTab(t)}
-                        className={`flex h-full items-center gap-1.5 border-b-2 text-xs font-medium transition-colors ${
+                        aria-current={tab === t ? 'page' : undefined}
+                        title={TAB_LABELS[t]}
+                        className={`flex h-7 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors ${
                           tab === t
-                            ? 'border-surface-300 text-surface-100'
-                            : 'text-surface-400 hover:text-surface-200 border-transparent'
+                            ? `text-surface-100 ${TAB_STYLE[t].current}`
+                            : 'bg-surface-800 text-surface-400 hover:bg-surface-700 hover:text-surface-200'
                         }`}
                       >
-                        {TAB_LABELS[t]}
+                        <TabIcon tab={t} />
+                        {/* Icon-only beside an open task: the narrow list can't fit the labels */}
+                        <span className={compactCards ? 'sr-only' : ''}>{TAB_LABELS[t]}</span>
                         {!isLoading && (
-                          <span className="text-surface-500 font-normal">{tabCounts[t]}</span>
+                          <span className={compactCards ? '' : 'text-surface-500 font-normal'}>
+                            {tabCounts[t]}
+                          </span>
                         )}
                       </button>
                     ))}
                   </div>
                 )}
-                <div className="ml-auto flex h-full items-center gap-3 border-b-2 border-transparent pl-3">
+                <div className="ml-auto flex items-center gap-3 pl-3">
                   {tab === 'active' && !isSearching && (
                     <button
                       onClick={() => setSortByDue((v) => !v)}
@@ -1445,6 +1495,7 @@ export default function Page() {
                       onClick={() => {
                         setIsSelectMode(true)
                         setSelectedTaskId(null)
+                        setKeepPanelOpen(false)
                       }}
                       className="text-surface-400 hover:text-surface-100 text-xs transition-colors"
                     >
@@ -1453,70 +1504,6 @@ export default function Page() {
                   )}
                 </div>
               </div>
-              {(filterTags.length > 0 ||
-                standupSummary ||
-                isSearching ||
-                dueCount > 0 ||
-                dueOnly) && (
-                <div className="border-surface-700 flex items-center gap-3 border-b px-3 py-2 sm:px-4">
-                  <div
-                    className={`flex min-w-0 flex-1 items-center gap-1.5 ${
-                      compactCards ? '[scrollbar-width:none] overflow-x-auto' : 'flex-wrap'
-                    }`}
-                  >
-                    {(dueCount > 0 || dueOnly) && (
-                      <button
-                        onClick={() => setDueFilter((v) => !v)}
-                        aria-pressed={dueOnly}
-                        title="Show only overdue tasks and tasks due today"
-                        className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[11px] font-medium transition-colors ${
-                          dueOnly
-                            ? 'border-red-500 bg-red-950 text-red-300'
-                            : 'border-surface-600 text-surface-400 hover:border-surface-400 hover:text-surface-200'
-                        }`}
-                      >
-                        Due today / overdue
-                        <span className="ml-1 opacity-60">{dueCount}</span>
-                      </button>
-                    )}
-                    {filterTags.map((tag) => (
-                      <button
-                        key={tag.id}
-                        onClick={() =>
-                          setTagFilter((f) =>
-                            f.includes(tag.id) ? f.filter((id) => id !== tag.id) : [...f, tag.id],
-                          )
-                        }
-                        aria-pressed={tagFilter.includes(tag.id)}
-                        className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[11px] font-medium transition-colors ${
-                          tagFilter.includes(tag.id)
-                            ? tag.color
-                            : 'border-surface-600 text-surface-400 hover:border-surface-400 hover:text-surface-200'
-                        }`}
-                      >
-                        {tag.label}
-                        <span className="ml-1 opacity-60">
-                          {tabTasks.filter((t) => t.tags.includes(tag.id)).length}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                  {isSearching && (
-                    <span className="text-surface-500 shrink-0 text-xs">
-                      {filteredTasks.length} {filteredTasks.length === 1 ? 'result' : 'results'}
-                    </span>
-                  )}
-                  {standupSummary && (
-                    <button
-                      onClick={handleCopyStandup}
-                      title="Copy tasks completed in the last 7 days, with their MR/PR links, as Markdown"
-                      className="text-surface-400 hover:text-surface-100 shrink-0 text-xs transition-colors"
-                    >
-                      {standupCopied ? 'Copied!' : 'Copy last 7 days'}
-                    </button>
-                  )}
-                </div>
-              )}
             </>
           )}
 
@@ -1582,6 +1569,70 @@ export default function Page() {
                   )}
                 </form>
               )}
+            {(filterTags.length > 0 ||
+              standupSummary ||
+              isSearching ||
+              dueCount > 0 ||
+              dueOnly) && (
+              <div className="mb-3 flex items-center gap-3">
+                <div
+                  className={`flex min-w-0 flex-1 items-center gap-1.5 ${
+                    compactCards ? '[scrollbar-width:none] overflow-x-auto' : 'flex-wrap'
+                  }`}
+                >
+                  {(dueCount > 0 || dueOnly) && (
+                    <button
+                      onClick={() => setDueFilter((v) => !v)}
+                      aria-pressed={dueOnly}
+                      title="Show only overdue tasks and tasks due today"
+                      className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                        dueOnly
+                          ? 'border-red-500 bg-red-950 text-red-300'
+                          : 'border-surface-600 text-surface-400 hover:border-surface-400 hover:text-surface-200'
+                      }`}
+                    >
+                      Due today / overdue
+                      <span className="ml-1 opacity-60">{dueCount}</span>
+                    </button>
+                  )}
+                  {filterTags.map((tag) => (
+                    <button
+                      key={tag.id}
+                      onClick={() =>
+                        setTagFilter((f) =>
+                          f.includes(tag.id) ? f.filter((id) => id !== tag.id) : [...f, tag.id],
+                        )
+                      }
+                      aria-pressed={tagFilter.includes(tag.id)}
+                      className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                        tagFilter.includes(tag.id)
+                          ? tag.color
+                          : 'border-surface-600 text-surface-400 hover:border-surface-400 hover:text-surface-200'
+                      }`}
+                    >
+                      {tag.label}
+                      <span className="ml-1 opacity-60">
+                        {tabTasks.filter((t) => t.tags.includes(tag.id)).length}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+                {isSearching && (
+                  <span className="text-surface-500 shrink-0 text-xs">
+                    {filteredTasks.length} {filteredTasks.length === 1 ? 'result' : 'results'}
+                  </span>
+                )}
+                {standupSummary && (
+                  <button
+                    onClick={handleCopyStandup}
+                    title="Copy tasks completed in the last 7 days, with their MR/PR links, as Markdown"
+                    className="text-surface-400 hover:text-surface-100 shrink-0 text-xs transition-colors"
+                  >
+                    {standupCopied ? 'Copied!' : 'Copy last 7 days'}
+                  </button>
+                )}
+              </div>
+            )}
             {loadError ? (
               <div
                 role="alert"
@@ -1658,13 +1709,7 @@ export default function Page() {
                       dragOverIdx === i &&
                       dragSrcIdx !== i &&
                       dragOverIdx !== dragSrcIdx + 1 && (
-                        <div
-                          className={`bg-accent-500 absolute rounded-full ${
-                            compactCards
-                              ? 'inset-x-0 -top-1.25 h-0.5'
-                              : 'inset-y-0 -left-1.25 w-0.5'
-                          }`}
-                        />
+                        <div className="bg-accent-500 absolute inset-x-0 -top-1 h-0.5 rounded-full" />
                       )}
                     <TaskCard
                       ref={(el) => {
@@ -1794,7 +1839,10 @@ export default function Page() {
               allTasks={tasks}
               onUpdate={handleTaskUpdated}
               onDelete={handleTaskDeleted}
-              onClose={() => setSelectedTaskId(null)}
+              onClose={() => {
+                setSelectedTaskId(null)
+                setKeepPanelOpen(false)
+              }}
               onTagCreated={handleTagCreated}
               onSelectTask={setSelectedTaskId}
               onError={(message) => showToast(message, 'error')}
@@ -1802,6 +1850,24 @@ export default function Page() {
               isSidebarCollapsed={isSidebarCollapsed}
               onToggleSidebar={() => setIsSidebarCollapsed((c) => !c)}
             />
+          </div>
+        )}
+        {!selectedTask && keepPanelOpen && (
+          <div className="hidden min-w-0 flex-1 flex-col md:flex">
+            <div className="flex h-12 shrink-0 items-center justify-end px-3">
+              <button
+                onClick={() => setKeepPanelOpen(false)}
+                className="text-surface-400 hover:bg-surface-800 hover:text-surface-100 flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium transition-colors"
+              >
+                <span aria-hidden="true" className="text-base leading-none">
+                  ×
+                </span>
+                Close
+              </button>
+            </div>
+            <p className="text-surface-500 flex flex-1 items-center justify-center pb-12 text-sm">
+              Select {tab === 'docs' ? 'a doc' : 'a task'} to see its details
+            </p>
           </div>
         )}
       </div>

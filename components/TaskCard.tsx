@@ -21,6 +21,7 @@ interface TaskCardProps {
   checked?: boolean
   tabIndex?: number
   showStatus?: boolean
+  // Stacked card for the narrow list beside an open task
   compact?: boolean
   onToggleComplete?: () => void
 }
@@ -42,18 +43,6 @@ const TaskCard = forwardRef<HTMLButtonElement, TaskCardProps>(function TaskCard(
   },
   ref,
 ) {
-  // The card shows two lines, and these regexes are quadratic on unclosed `<` or `[`,
-  // so a long pasted log froze every render
-  const preview = task.description
-    .slice(0, 2000)
-    .replace(/<[^>]*>/g, '')
-    .replace(/```[\s\S]*?```/g, '')
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/https?:\/\/\S+/g, '')
-    .replace(/[#*`_~[\]>]/g, '')
-    .replace(/\n+/g, ' ')
-    .trim()
-
   const dueStatus = getDueStatus(task.dueDate, task.completed)
   const doneAt = task.completed ? task.completedAt : null
   const checklist = checklistProgress(task.description)
@@ -70,71 +59,81 @@ const TaskCard = forwardRef<HTMLButtonElement, TaskCardProps>(function TaskCard(
       ]
 
   return (
-    <div className="group/card relative h-full">
+    <div
+      className={`group/card relative flex rounded-lg border px-3 transition-colors ${
+        compact ? 'flex-col gap-1.5 py-2 pr-8' : 'min-h-10 items-center gap-2 py-1.5'
+      } ${
+        dueStatus === 'overdue'
+          ? 'border-l-2 border-l-red-500'
+          : dueStatus === 'today'
+            ? 'border-l-2 border-l-amber-500'
+            : ''
+      } ${
+        isSelected
+          ? 'border-surface-400 bg-surface-700'
+          : 'border-surface-700 bg-surface-800 hover:border-surface-600 hover:bg-surface-700/50'
+      }`}
+    >
+      {/* The ::after stretches the button over the whole row; links and the
+          complete button sit above it with z-10 */}
       <button
         ref={ref}
         tabIndex={tabIndex}
         onClick={onClick}
         onContextMenu={onContextMenu}
         onKeyDown={onKeyDown}
-        className={`flex h-full w-full flex-col rounded-lg border text-left transition-colors ${
-          compact ? 'px-3 py-2' : 'p-3'
-        } ${onToggleComplete ? 'pr-8' : ''} ${tickets.length > 0 ? 'pb-11' : ''} ${
-          dueStatus === 'overdue'
-            ? 'border-l-2 border-l-red-500'
-            : dueStatus === 'today'
-              ? 'border-l-2 border-l-amber-500'
-              : ''
-        } ${
-          isSelected
-            ? 'border-surface-400 bg-surface-700'
-            : 'border-surface-700 bg-surface-800 hover:border-surface-600 hover:bg-surface-700/50'
+        className={`focus-visible:after:outline-accent-500 flex min-w-0 flex-1 text-left outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:outline-2 ${
+          compact ? 'flex-wrap items-start gap-x-2 gap-y-1.5' : 'items-center gap-2'
         }`}
       >
-        <div className="flex items-start justify-between gap-2">
-          <div className="flex min-w-0 items-start gap-2">
-            {selectMode && (
-              <span
-                role="checkbox"
-                aria-checked={checked ?? false}
-                className={`mt-0.5 flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border ${
-                  checked ? 'border-accent-500 bg-accent-500' : 'border-surface-500'
-                }`}
+        {selectMode && (
+          <span
+            role="checkbox"
+            aria-checked={checked ?? false}
+            className={`${compact ? 'mt-0.5' : ''} flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border ${
+              checked ? 'border-accent-500 bg-accent-500' : 'border-surface-500'
+            }`}
+          >
+            {checked && (
+              <svg
+                width="9"
+                height="9"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="3"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="text-surface-900"
               >
-                {checked && (
-                  <svg
-                    width="9"
-                    height="9"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="3"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    className="text-surface-900"
-                  >
-                    <polyline points="20 6 9 17 4 12" />
-                  </svg>
-                )}
-              </span>
+                <polyline points="20 6 9 17 4 12" />
+              </svg>
             )}
-            {task.isDoc && !selectMode && <DocIcon className="text-surface-400 mt-1 shrink-0" />}
-            <span
-              className={`text-sm leading-snug font-medium ${
-                task.completed ? 'text-surface-300' : 'text-surface-100'
-              } ${compact ? 'line-clamp-2' : ''}`}
-            >
-              {task.title}
-            </span>
-          </div>
-        </div>
+          </span>
+        )}
+        {task.isDoc && !selectMode && (
+          <DocIcon className={`text-surface-400 shrink-0 ${compact ? 'mt-1' : ''}`} />
+        )}
+        <span
+          className={`flex-1 text-sm font-medium ${compact ? 'line-clamp-2 leading-snug' : 'min-w-32 truncate'} ${
+            task.completed ? 'text-surface-300' : 'text-surface-100'
+          }`}
+        >
+          {task.title}
+        </span>
 
         {(task.tags.length > 0 ||
           checklist.total > 0 ||
           task.dueDate ||
           doneAt ||
           (showStatus && (task.archived || task.completed))) && (
-          <div className="mt-1.5 flex flex-wrap items-center gap-1">
+          <div
+            className={`flex items-center gap-1 ${
+              compact
+                ? 'basis-full flex-wrap'
+                : 'min-w-0 shrink overflow-hidden whitespace-nowrap *:shrink-0'
+            }`}
+          >
             {showStatus && (task.archived || task.completed) && (
               <span className="border-surface-600 bg-surface-700 text-surface-300 inline-flex items-center rounded-full border px-1.5 py-0.5 text-[11px] font-medium">
                 {task.archived ? 'Archived' : 'Done'}
@@ -190,15 +189,11 @@ const TaskCard = forwardRef<HTMLButtonElement, TaskCardProps>(function TaskCard(
             ) : null}
           </div>
         )}
-
-        {preview && !compact && (
-          <p className="text-surface-400 mt-1.5 line-clamp-2 text-xs leading-relaxed">{preview}</p>
-        )}
       </button>
       {tickets.length > 0 && (
         // Siblings of the card like the complete button: a link can't sit
         // inside a <button>, and clicking one mustn't open the task
-        <div className="absolute right-3 bottom-3 left-3 flex gap-1 overflow-hidden">
+        <div className={`relative z-10 flex gap-1 ${compact ? 'flex-wrap' : 'shrink-0'}`}>
           {tickets.map(([url, { label, status }]) => (
             <a
               key={url}
@@ -244,7 +239,7 @@ const TaskCard = forwardRef<HTMLButtonElement, TaskCardProps>(function TaskCard(
           tabIndex={tabIndex}
           aria-label={task.completed ? `Reopen ${task.title}` : `Complete ${task.title}`}
           title={task.completed ? 'Reopen' : 'Mark complete'}
-          className={`absolute top-2 right-2 flex h-4.5 w-4.5 items-center justify-center rounded-full border transition-colors group-hover/card:opacity-100 focus:opacity-100 pointer-coarse:opacity-100 ${
+          className={`${compact ? 'absolute top-2 right-2' : 'relative shrink-0'} z-10 flex h-4.5 w-4.5 items-center justify-center rounded-full border transition-colors group-hover/card:opacity-100 focus:opacity-100 pointer-coarse:opacity-100 ${
             task.completed
               ? 'border-emerald-600 bg-emerald-700 text-emerald-100'
               : 'border-surface-500 text-surface-400 opacity-0 hover:border-emerald-500 hover:text-emerald-400'

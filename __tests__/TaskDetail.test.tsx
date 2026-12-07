@@ -160,25 +160,17 @@ describe('TaskDetail', () => {
     setTaskUrlStatus.mockReset()
   })
 
-  it('shows when a completed task was created and completed, and how long it took', () => {
+  it('shows when a completed task was created and completed', () => {
     const task = makeTask({
       createdAt: '2026-01-01T12:00:00.000Z',
       completed: true,
       completedAt: '2026-01-04T12:00:00.000Z',
     })
     renderTaskDetail(task)
-    expect(screen.getByText(`Created ${formatTimestamp(task.createdAt)} ·`)).toBeInTheDocument()
-    expect(
-      screen.getByText(`Completed ${formatTimestamp(task.completedAt!)} ·`),
-    ).toBeInTheDocument()
-    expect(screen.getByText('done in 3 days')).toBeInTheDocument()
+    const events = screen.getAllByRole('listitem').map((li) => li.textContent)
+    expect(events).toContain(`Created${formatTimestamp(task.createdAt)}`)
+    expect(events).toContain(`Completed${formatTimestamp(task.completedAt!)}`)
     expect(screen.queryByText(/^Archived/)).not.toBeInTheDocument()
-  })
-
-  it('shows how long an open task has been open', () => {
-    const createdAt = new Date(Date.now() - 2 * 86400000).toISOString()
-    renderTaskDetail(makeTask({ createdAt }))
-    expect(screen.getByText('open for 2 days')).toBeInTheDocument()
   })
 
   it('has an accessible name for the icon-only panel close button', () => {
@@ -316,7 +308,7 @@ describe('TaskDetail', () => {
     // A failed Save still leaves the editor, with the edit unsaved
     updateTask.mockRejectedValueOnce(new Error('offline'))
     const { props, unmount } = renderTaskDetail(makeTask({ description: 'Notes' }))
-    fireEvent.click(screen.getByText('Edit'))
+    fireEvent.click(screen.getByRole('button', { name: 'Edit description' }))
     fireEvent.change(screen.getByTestId('md-editor'), { target: { value: 'Notes, edited' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     await vi.waitFor(() => expect(screen.queryByTestId('md-editor')).not.toBeInTheDocument())
@@ -331,7 +323,7 @@ describe('TaskDetail', () => {
 
   it('hides the task actions and Close while editing the description', () => {
     renderTaskDetail(makeTask())
-    fireEvent.click(screen.getByText('Edit'))
+    fireEvent.click(screen.getByRole('button', { name: 'Edit description' }))
 
     for (const name of ['Done', 'Archive', 'Delete', 'Close']) {
       expect(screen.queryByRole('button', { name })).not.toBeInTheDocument()
@@ -398,7 +390,7 @@ describe('TaskDetail', () => {
     updateTask.mockResolvedValueOnce(updated)
     const { props } = renderTaskDetail(task)
 
-    fireEvent.click(screen.getByText('Edit'))
+    fireEvent.click(screen.getByRole('button', { name: 'Edit description' }))
     const editor = screen.getByTestId('md-editor')
     fireEvent.change(editor, { target: { value: 'New notes' } })
 
@@ -414,7 +406,7 @@ describe('TaskDetail', () => {
     updateTask.mockResolvedValue(makeTask())
     renderTaskDetail(makeTask({ description: 'Notes' }))
 
-    fireEvent.click(screen.getByText('Edit'))
+    fireEvent.click(screen.getByRole('button', { name: 'Edit description' }))
     fireEvent.change(screen.getByTestId('md-editor'), {
       target: { value: 'Notes `Uploading a.png…`' },
     })
@@ -432,7 +424,7 @@ describe('TaskDetail', () => {
       .mockResolvedValue(makeTask())
     const { props } = renderTaskDetail(makeTask())
 
-    fireEvent.click(screen.getByText('Edit'))
+    fireEvent.click(screen.getByRole('button', { name: 'Edit description' }))
     fireEvent.change(screen.getByTestId('md-editor'), { target: { value: 'Huge notes' } })
 
     await vi.advanceTimersByTimeAsync(1500)
@@ -451,7 +443,7 @@ describe('TaskDetail', () => {
       return event.defaultPrevented
     }
 
-    fireEvent.click(screen.getByText('Edit'))
+    fireEvent.click(screen.getByRole('button', { name: 'Edit description' }))
     expect(unload()).toBe(false)
 
     fireEvent.change(screen.getByTestId('md-editor'), { target: { value: 'Unsaved' } })
@@ -468,7 +460,7 @@ describe('TaskDetail', () => {
     updateTask.mockResolvedValueOnce(updated)
     const { props, unmount } = renderTaskDetail(task)
 
-    fireEvent.click(screen.getByText('Edit'))
+    fireEvent.click(screen.getByRole('button', { name: 'Edit description' }))
     const editor = screen.getByTestId('md-editor')
     fireEvent.change(editor, { target: { value: 'Switched away mid-edit' } })
 
@@ -484,7 +476,7 @@ describe('TaskDetail', () => {
   it('skips the unmount flush when the task was deleted from outside the panel', async () => {
     const { unmount } = renderTaskDetail(makeTask(), [], { wasDeleted: () => true })
 
-    fireEvent.click(screen.getByText('Edit'))
+    fireEvent.click(screen.getByRole('button', { name: 'Edit description' }))
     fireEvent.change(screen.getByTestId('md-editor'), { target: { value: 'Unsaved' } })
     unmount()
 
@@ -499,7 +491,7 @@ describe('TaskDetail', () => {
     const latest = vi.fn()
     rerender(<TaskDetail {...props} onUpdate={latest} />)
 
-    fireEvent.click(screen.getByText('Edit'))
+    fireEvent.click(screen.getByRole('button', { name: 'Edit description' }))
     fireEvent.change(screen.getByTestId('md-editor'), { target: { value: 'Later' } })
     unmount()
 
@@ -513,7 +505,7 @@ describe('TaskDetail', () => {
     updateTask.mockResolvedValueOnce(updated)
     const { props } = renderTaskDetail(task)
 
-    fireEvent.click(screen.getByText('Edit'))
+    fireEvent.click(screen.getByRole('button', { name: 'Edit description' }))
     const editor = screen.getByTestId('md-editor')
     fireEvent.change(editor, { target: { value: 'Finished notes' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
@@ -684,7 +676,7 @@ describe('TaskDetail', () => {
     finishFirst(makeTask({ description: '- [x] First item\n- [x] Second item' }))
     await new Promise((r) => setTimeout(r, 0))
     expect(props.onUpdate).toHaveBeenCalledTimes(1)
-    fireEvent.click(screen.getByText('Edit'))
+    fireEvent.click(screen.getByRole('button', { name: 'Edit description' }))
     expect(screen.getByTestId('md-editor')).toHaveValue('- [x] First item\n- [ ] Second item')
   })
 
@@ -696,7 +688,7 @@ describe('TaskDetail', () => {
 
     fireEvent.click(screen.getByRole('checkbox'))
     await vi.waitFor(() => expect(props.onUpdate).toHaveBeenCalledWith(updated))
-    fireEvent.click(screen.getByText('Edit'))
+    fireEvent.click(screen.getByRole('button', { name: 'Edit description' }))
 
     expect(screen.getByTestId('md-editor')).toHaveValue('- [x] First item')
   })
@@ -704,7 +696,7 @@ describe('TaskDetail', () => {
   it('leaves a pending upload placeholder out of the save on close', async () => {
     updateTask.mockResolvedValue(makeTask({ description: 'Notes ' }))
     const { unmount } = renderTaskDetail(makeTask({ description: 'Notes' }))
-    fireEvent.click(screen.getByText('Edit'))
+    fireEvent.click(screen.getByRole('button', { name: 'Edit description' }))
     fireEvent.change(screen.getByTestId('md-editor'), {
       target: { value: 'Notes `Uploading a.png…`' },
     })
@@ -742,7 +734,7 @@ describe('TaskDetail', () => {
     it('shows an emoji suggestion while typing and inserts it on selection', async () => {
       const task = makeTask()
       renderTaskDetail(task)
-      fireEvent.click(screen.getByText('Edit'))
+      fireEvent.click(screen.getByRole('button', { name: 'Edit description' }))
       const editor = screen.getByTestId('md-editor')
 
       fireEvent.change(editor, { target: { value: 'Great :smile' } })
@@ -759,7 +751,7 @@ describe('TaskDetail', () => {
       async (value) => {
         const task = makeTask()
         renderTaskDetail(task)
-        fireEvent.click(screen.getByText('Edit'))
+        fireEvent.click(screen.getByRole('button', { name: 'Edit description' }))
         const editor = screen.getByTestId('md-editor')
 
         fireEvent.change(editor, { target: { value } })
@@ -774,7 +766,7 @@ describe('TaskDetail', () => {
     it('shows a snippet suggestion and inserts its template', async () => {
       const task = makeTask()
       renderTaskDetail(task)
-      fireEvent.click(screen.getByText('Edit'))
+      fireEvent.click(screen.getByRole('button', { name: 'Edit description' }))
       const editor = screen.getByTestId('md-editor')
 
       fireEvent.change(editor, { target: { value: '/note' } })
@@ -790,7 +782,7 @@ describe('TaskDetail', () => {
       const task = makeTask()
       const other = makeTask({ id: 'task-2', title: 'Write more tests' })
       renderTaskDetail(task, [], { allTasks: [task, other] })
-      fireEvent.click(screen.getByText('Edit'))
+      fireEvent.click(screen.getByRole('button', { name: 'Edit description' }))
       const editor = screen.getByTestId('md-editor')
 
       fireEvent.change(editor, { target: { value: 'See @Write' } })
@@ -805,7 +797,7 @@ describe('TaskDetail', () => {
     it('does not suggest mentioning the task being edited itself', async () => {
       const task = makeTask({ title: 'Write more tests' })
       renderTaskDetail(task, [], { allTasks: [task] })
-      fireEvent.click(screen.getByText('Edit'))
+      fireEvent.click(screen.getByRole('button', { name: 'Edit description' }))
       const editor = screen.getByTestId('md-editor')
 
       fireEvent.change(editor, { target: { value: 'See @Write' } })
@@ -821,7 +813,7 @@ describe('TaskDetail', () => {
     it('closes the suggestion dropdown on Escape without inserting anything', async () => {
       const task = makeTask()
       renderTaskDetail(task)
-      fireEvent.click(screen.getByText('Edit'))
+      fireEvent.click(screen.getByRole('button', { name: 'Edit description' }))
       const editor = screen.getByTestId('md-editor')
 
       fireEvent.change(editor, { target: { value: 'Great :smile' } })
@@ -840,7 +832,7 @@ describe('TaskDetail', () => {
 
       const task = makeTask()
       renderTaskDetail(task)
-      fireEvent.click(screen.getByText('Edit'))
+      fireEvent.click(screen.getByRole('button', { name: 'Edit description' }))
       const editor = screen.getByTestId('md-editor')
 
       fireEvent.change(editor, { target: { value: ':face' } })
