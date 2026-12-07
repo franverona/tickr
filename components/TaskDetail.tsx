@@ -26,10 +26,11 @@ import { sanitizeMarkdown } from '@/lib/markdown-sanitize'
 import { searchEmojis } from '@/lib/emojis'
 import { stripUploadPlaceholders } from '@/lib/paste-utils'
 import { searchSnippets, type Snippet } from '@/lib/snippets'
-import { daysBetween, formatTimestamp, getDueStatus } from '@/lib/dates'
+import { getDueStatus } from '@/lib/dates'
 import { isReviewLink } from '@/lib/standup'
 import { suggestLabel } from '@/lib/suggestLabel'
 import DocIcon from './DocIcon'
+import HistoryTimeline from './HistoryTimeline'
 
 interface TaskDetailProps {
   task: Task
@@ -357,7 +358,6 @@ export default function TaskDetail({
     'idle',
   )
   const [savingSection, setSavingSection] = useState<'tags' | 'due' | 'links' | null>(null)
-  const [showUrlLinks, setShowUrlLinks] = useState(true)
   const [showAddUrl, setShowAddUrl] = useState(false)
   const [urlDraft, setUrlDraft] = useState('')
   const [urlLabelDraft, setUrlLabelDraft] = useState('')
@@ -389,7 +389,6 @@ export default function TaskDetail({
   const dueSeqRef = useRef(0)
   const editorWrapperRef = useRef<HTMLDivElement>(null)
   const dueStatus = getDueStatus(task.dueDate, task.completed)
-  const days = (n: number) => `${n} day${n === 1 ? '' : 's'}`
   const historyEvents = (
     [
       ['Created', task.createdAt],
@@ -397,11 +396,6 @@ export default function TaskDetail({
       ['Archived', task.archivedAt],
     ] satisfies [string, string | null][]
   ).filter((e): e is [string, string] => e[1] !== null)
-  const historySummary = task.isDoc
-    ? null
-    : task.completedAt
-      ? `done in ${days(daysBetween(task.createdAt, task.completedAt))}`
-      : `open for ${days(daysBetween(task.createdAt, new Date().toISOString()))}`
   const imageHandlers = makeImageHandlers(setDescriptionDraft, onError)
 
   const [EditModeImg, EditModeVideo] = useMemo(() => {
@@ -1120,14 +1114,17 @@ export default function TaskDetail({
     }
   }
 
+  // Right edge matches the app header; the extra left room only applies beside the list
+  const sidePadding = isSidebarCollapsed ? 'px-3' : 'px-3 md:pl-5'
+
   return (
     <div className="flex h-full flex-col">
       {/* Header */}
-      <div className="border-surface-700 flex h-12 shrink-0 items-center gap-3 border-b px-4">
+      <div className={`flex h-12 shrink-0 items-center gap-3 ${sidePadding}`}>
         <button
           onClick={onToggleSidebar}
           title={isSidebarCollapsed ? 'Show list' : 'Hide list'}
-          className="text-surface-400 hover:text-surface-100 hidden h-6 w-6 shrink-0 items-center justify-center rounded transition-colors md:flex"
+          className="text-surface-400 hover:text-surface-100 -ml-1.5 hidden h-6 w-6 shrink-0 items-center justify-center rounded transition-colors md:flex"
         >
           <svg
             xmlns="http://www.w3.org/2000/svg"
@@ -1156,7 +1153,7 @@ export default function TaskDetail({
                 setIsEditingTitle(false)
               }
             }}
-            className="border-surface-500 bg-surface-700 text-surface-100 focus:border-surface-300 min-w-0 flex-1 rounded border px-2 py-0.5 text-sm font-medium focus:outline-none"
+            className="border-surface-500 bg-surface-700 text-surface-100 focus:border-surface-300 min-w-0 flex-1 rounded border px-2 py-0.5 text-base font-medium focus:outline-none"
           />
         ) : (
           <h2
@@ -1166,7 +1163,7 @@ export default function TaskDetail({
               task.completed ? 'text-surface-300' : 'text-surface-100'
             }`}
           >
-            <span className="min-w-0 truncate text-sm font-medium">{task.title}</span>
+            <span className="min-w-0 truncate text-base font-medium">{task.title}</span>
             <svg
               xmlns="http://www.w3.org/2000/svg"
               viewBox="0 0 20 20"
@@ -1177,86 +1174,6 @@ export default function TaskDetail({
             </svg>
           </h2>
         )}
-        {/* Task actions and Close are hidden while editing: Save is the way out of the editor */}
-        {!isEditingDescription && (
-          <div className="flex shrink-0 items-center gap-1.5">
-            {task.isDoc ? (
-              <button
-                onClick={toggleDoc}
-                className="bg-surface-700 text-surface-300 hover:bg-surface-600 hover:text-surface-100 flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors"
-              >
-                Convert to task
-              </button>
-            ) : task.archived ? (
-              <button
-                onClick={toggleArchived}
-                className="bg-surface-600 text-surface-200 hover:bg-surface-500 flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors"
-              >
-                <ButtonIcon>
-                  <polyline points="21 8 21 21 3 21 3 8" />
-                  <rect x="1" y="3" width="22" height="5" />
-                  <line x1="10" y1="12" x2="14" y2="12" />
-                </ButtonIcon>
-                Unarchive
-              </button>
-            ) : (
-              <>
-                <button
-                  onClick={toggleComplete}
-                  title={task.completed ? 'Reopen task' : 'Mark task as done'}
-                  className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
-                    task.completed
-                      ? 'bg-surface-600 text-surface-200 hover:bg-surface-500'
-                      : 'bg-emerald-800 text-emerald-100 hover:bg-emerald-700'
-                  }`}
-                >
-                  <ButtonIcon>
-                    {task.completed ? (
-                      <>
-                        <polyline points="1 4 1 10 7 10" />
-                        <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" />
-                      </>
-                    ) : (
-                      <polyline points="20 6 9 17 4 12" />
-                    )}
-                  </ButtonIcon>
-                  {task.completed ? 'Reopen' : 'Done'}
-                </button>
-                <button
-                  onClick={toggleArchived}
-                  className="bg-surface-700 text-surface-300 hover:bg-surface-600 hover:text-surface-100 flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors"
-                  title="Archive task"
-                >
-                  <ButtonIcon>
-                    <polyline points="21 8 21 21 3 21 3 8" />
-                    <rect x="1" y="3" width="22" height="5" />
-                    <line x1="10" y1="12" x2="14" y2="12" />
-                  </ButtonIcon>
-                  Archive
-                </button>
-                <button
-                  onClick={toggleDoc}
-                  aria-label="Convert to doc"
-                  title="Convert to doc"
-                  className="bg-surface-700 text-surface-300 hover:bg-surface-600 hover:text-surface-100 flex items-center rounded-md px-2 py-1.5 transition-colors"
-                >
-                  <DocIcon />
-                </button>
-              </>
-            )}
-            <button
-              onClick={() => setShowDeleteConfirm(true)}
-              className="bg-surface-700 text-surface-300 hover:bg-surface-600 flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors hover:text-red-400"
-            >
-              <ButtonIcon>
-                <polyline points="3 6 5 6 21 6" />
-                <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
-                <path d="M10 11v6M14 11v6M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
-              </ButtonIcon>
-              Delete
-            </button>
-          </div>
-        )}
         {showDeleteConfirm && (
           <ConfirmModal
             title="Delete task?"
@@ -1266,20 +1183,54 @@ export default function TaskDetail({
             onCancel={() => setShowDeleteConfirm(false)}
           />
         )}
+        {isEditingDescription && (
+          <div className="flex items-center gap-2">
+            {autoSaveStatus === 'pending' && (
+              <span className="text-surface-500 text-xs">Unsaved…</span>
+            )}
+            {autoSaveStatus === 'saving' && (
+              <span className="text-surface-400 flex items-center gap-1.5 text-xs">
+                <span className="border-surface-500 border-t-accent-500 h-3 w-3 animate-spin rounded-full border-2" />
+                Saving…
+              </span>
+            )}
+            {autoSaveStatus === 'saved' && <span className="text-xs text-emerald-400">Saved</span>}
+            <button
+              onClick={handleDone}
+              disabled={autoSaveStatus === 'saving'}
+              className="bg-surface-600 text-surface-100 hover:bg-surface-500 rounded-md px-2.5 py-1 text-xs font-medium transition-colors disabled:opacity-50"
+            >
+              Save
+            </button>
+          </div>
+        )}
+        {!isEditingDescription && (
+          <button
+            onClick={() => setIsEditingDescription(true)}
+            className="text-surface-400 hover:bg-surface-800 hover:text-surface-100 flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs font-medium transition-colors"
+          >
+            <svg aria-hidden="true" viewBox="0 0 20 20" fill="currentColor" className="h-3 w-3">
+              <path d="M13.586 3.586a2 2 0 112.828 2.828l-.793.793-2.828-2.828.793-.793zM11.379 5.793L3 14.172V17h2.828l8.38-8.379-2.83-2.828z" />
+            </svg>
+            Edit description
+          </button>
+        )}
         {!isEditingDescription && (
           <button
             onClick={onClose}
-            aria-label="Close"
-            className="text-surface-400 hover:text-surface-100 shrink-0 text-xl leading-none transition-colors"
+            className="text-surface-400 hover:bg-surface-800 hover:text-surface-100 flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-xs font-medium transition-colors"
           >
-            ×
+            <span aria-hidden="true" className="text-base leading-none">
+              ×
+            </span>
+            Close
           </button>
         )}
       </div>
 
       {/* flex-row-reverse: metadata stays first when stacked, but sits in a right rail on xl */}
       <div
-        className={`flex flex-1 flex-col gap-4 overflow-y-auto px-5 pb-5 xl:flex-row-reverse xl:items-start xl:gap-8 ${
+        className={`flex flex-1 flex-col gap-4 overflow-y-auto pb-5 ${sidePadding} xl:flex-row-reverse xl:items-start xl:gap-8 ${
           isEditingDescription ? '' : 'xl:justify-center'
         }`}
       >
@@ -1342,37 +1293,14 @@ export default function TaskDetail({
             </div>
           )}
 
-          {/* History */}
-          <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-            <span className="text-surface-500 text-xs tracking-wide uppercase sm:w-16 sm:shrink-0">
-              History
-            </span>
-            <p className="text-surface-400 min-w-0 flex-1 text-xs">
-              {historyEvents.map(([label, at]) => (
-                <span key={label} title={new Date(at).toLocaleString()}>
-                  {label} {formatTimestamp(at)} ·{' '}
-                </span>
-              ))}
-              {historySummary}
-            </p>
-          </div>
-
           {/* Links */}
           <div>
             <div className="flex items-center gap-1.5">
-              <button
-                onClick={() => setShowUrlLinks((v) => !v)}
-                className="text-surface-500 hover:text-surface-300 flex items-center gap-1.5 text-xs tracking-wide uppercase transition-colors"
-              >
-                <span
-                  className={`text-[10px] transition-transform ${showUrlLinks ? 'rotate-90' : ''}`}
-                >
-                  ▸
-                </span>
-                <span>Links{task.urls.length > 0 ? ` (${task.urls.length})` : ''}</span>
-              </button>
+              <span className="text-surface-500 text-xs tracking-wide uppercase">
+                Links{task.urls.length > 0 ? ` (${task.urls.length})` : ''}
+              </span>
               {savingSection === 'links' && <SavingSpinner />}
-              {showUrlLinks && !showAddUrl && (
+              {!showAddUrl && (
                 <button
                   onClick={() => setShowAddUrl(true)}
                   className="text-surface-500 hover:bg-surface-700 hover:text-surface-300 ml-1 rounded px-1.5 py-0.5 text-xs transition-colors"
@@ -1383,250 +1311,296 @@ export default function TaskDetail({
               )}
             </div>
 
-            {showUrlLinks && (
-              <div className="mt-2 space-y-1.5 pl-5.5">
-                {task.urls.map((u) =>
-                  editingUrlId === u.id ? (
-                    <div key={u.id} className="flex flex-col gap-1.5">
-                      <input
-                        autoFocus
-                        value={editUrlDraft}
-                        onChange={(e) => setEditUrlDraft(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') handleSaveEditUrl()
-                          if (e.key === 'Escape') cancelEditUrl()
-                        }}
-                        placeholder="URL"
-                        className="border-surface-600 bg-surface-700 text-surface-100 placeholder:text-surface-500 focus:border-surface-400 w-full rounded-md border px-2.5 py-1 text-sm focus:outline-none"
-                      />
-                      <input
-                        value={editLabelDraft}
-                        onChange={(e) => setEditLabelDraft(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') handleSaveEditUrl()
-                          if (e.key === 'Escape') cancelEditUrl()
-                        }}
-                        placeholder={suggestLabel(editUrlDraft) || 'Label (optional)'}
-                        className="border-surface-600 bg-surface-700 text-surface-100 placeholder:text-surface-500 focus:border-surface-400 w-full rounded-md border px-2.5 py-1 text-sm focus:outline-none"
-                      />
-                      <div className="flex gap-1.5">
-                        <button
-                          onClick={handleSaveEditUrl}
-                          disabled={!editUrlDraft.trim()}
-                          className="bg-surface-700 text-surface-200 hover:bg-surface-600 rounded-md px-3 py-1 text-xs font-medium transition-colors disabled:opacity-40"
-                        >
-                          Save
-                        </button>
-                        <button
-                          onClick={cancelEditUrl}
-                          className="text-surface-400 hover:text-surface-200 rounded-md px-3 py-1 text-xs transition-colors"
-                        >
-                          Cancel
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <div key={u.id} className="group flex items-center gap-2">
-                      <ProviderIcon url={u.url} />
-                      {isReviewLink(u.url) && (
-                        <button
-                          onClick={() => handleCycleStatus(u)}
-                          disabled={savingSection === 'links'}
-                          title={`${linkStatusLabel(u.status)}: click to change`}
-                          aria-label={`Status: ${linkStatusLabel(u.status)}. Change status`}
-                          className="hover:bg-surface-700 flex h-5 w-5 shrink-0 items-center justify-center rounded transition-colors disabled:opacity-50"
-                        >
-                          <LinkStatusIcon status={u.status} size={13} />
-                        </button>
-                      )}
-                      <a
-                        href={safeLinkHref(u.url)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-surface-300 hover:text-surface-100 min-w-0 truncate text-sm transition-colors hover:underline"
-                        title={u.url}
-                      >
-                        {u.label}
-                      </a>
-                      {confirmDeleteUrlId === u.id ? (
-                        <div className="ml-auto flex shrink-0 items-center gap-1.5">
-                          <span className="text-surface-400 text-xs">Delete?</span>
-                          <button
-                            onClick={() => handleDeleteUrl(u.id)}
-                            className="rounded bg-red-700 px-1.5 py-0.5 text-xs font-medium text-red-100 transition-colors hover:bg-red-600"
-                          >
-                            Delete
-                          </button>
-                          <button
-                            onClick={() => setConfirmDeleteUrlId(null)}
-                            className="text-surface-400 hover:text-surface-200 text-xs transition-colors"
-                          >
-                            Cancel
-                          </button>
-                        </div>
-                      ) : (
-                        <div className="ml-auto hidden shrink-0 items-center gap-0.5 group-focus-within:flex group-hover:flex">
-                          <LinkAction
-                            label={copiedLinkId === u.id ? 'Copied!' : 'Copy link'}
-                            onClick={() => handleCopyLink(u)}
-                          >
-                            {copiedLinkId === u.id ? (
-                              <polyline points="20 6 9 17 4 12" />
-                            ) : (
-                              <>
-                                <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
-                                <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
-                              </>
-                            )}
-                          </LinkAction>
-                          {isReviewLink(u.url) && (
-                            <LinkAction
-                              label={copiedUrlId === u.id ? 'Copied!' : 'Copy Slack review message'}
-                              onClick={() => handleCopyForSlack(u)}
-                            >
-                              {copiedUrlId === u.id ? (
-                                <polyline points="20 6 9 17 4 12" />
-                              ) : (
-                                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-                              )}
-                            </LinkAction>
-                          )}
-                          <LinkAction
-                            label="Edit link"
-                            onClick={() => startEditUrl(u.id, u.url, u.label)}
-                          >
-                            <path d="M12 20h9" />
-                            <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z" />
-                          </LinkAction>
-                          <LinkAction
-                            label="Remove link"
-                            onClick={() => setConfirmDeleteUrlId(u.id)}
-                          >
-                            <line x1="18" y1="6" x2="6" y2="18" />
-                            <line x1="6" y1="6" x2="18" y2="18" />
-                          </LinkAction>
-                        </div>
-                      )}
-                    </div>
-                  ),
-                )}
-
-                {showAddUrl && (
-                  <div className="flex flex-col gap-1.5 pt-0.5">
+            <div className="mt-2 space-y-1.5">
+              {task.urls.map((u) =>
+                editingUrlId === u.id ? (
+                  <div key={u.id} className="flex flex-col gap-1.5">
                     <input
-                      ref={urlInputRef}
                       autoFocus
-                      value={urlDraft}
-                      onChange={(e) => setUrlDraft(e.target.value)}
-                      onPaste={() => {
-                        setTimeout(() => {
-                          const url = urlInputRef.current?.value.trim() ?? ''
-                          if (url) setUrlLabelDraft((prev) => prev || suggestLabel(url) || url)
-                          urlLabelInputRef.current?.focus()
-                          urlLabelInputRef.current?.select()
-                        }, 0)
-                      }}
+                      value={editUrlDraft}
+                      onChange={(e) => setEditUrlDraft(e.target.value)}
                       onKeyDown={(e) => {
-                        if (e.key === 'Enter') handleAddUrl()
-                        if (e.key === 'Escape') {
-                          setShowAddUrl(false)
-                          setUrlDraft('')
-                          setUrlLabelDraft('')
-                        }
+                        if (e.key === 'Enter') handleSaveEditUrl()
+                        if (e.key === 'Escape') cancelEditUrl()
                       }}
                       placeholder="URL"
                       className="border-surface-600 bg-surface-700 text-surface-100 placeholder:text-surface-500 focus:border-surface-400 w-full rounded-md border px-2.5 py-1 text-sm focus:outline-none"
                     />
                     <input
-                      ref={urlLabelInputRef}
-                      value={urlLabelDraft}
-                      onChange={(e) => setUrlLabelDraft(e.target.value)}
+                      value={editLabelDraft}
+                      onChange={(e) => setEditLabelDraft(e.target.value)}
                       onKeyDown={(e) => {
-                        if (e.key === 'Enter') handleAddUrl()
-                        if (e.key === 'Escape') {
-                          setShowAddUrl(false)
-                          setUrlDraft('')
-                          setUrlLabelDraft('')
-                        }
+                        if (e.key === 'Enter') handleSaveEditUrl()
+                        if (e.key === 'Escape') cancelEditUrl()
                       }}
-                      placeholder={suggestLabel(urlDraft) || 'Label (optional)'}
+                      placeholder={suggestLabel(editUrlDraft) || 'Label (optional)'}
                       className="border-surface-600 bg-surface-700 text-surface-100 placeholder:text-surface-500 focus:border-surface-400 w-full rounded-md border px-2.5 py-1 text-sm focus:outline-none"
                     />
                     <div className="flex gap-1.5">
                       <button
-                        onClick={handleAddUrl}
-                        disabled={!urlDraft.trim()}
+                        onClick={handleSaveEditUrl}
+                        disabled={!editUrlDraft.trim()}
                         className="bg-surface-700 text-surface-200 hover:bg-surface-600 rounded-md px-3 py-1 text-xs font-medium transition-colors disabled:opacity-40"
                       >
-                        Add
+                        Save
                       </button>
                       <button
-                        onClick={() => {
-                          setShowAddUrl(false)
-                          setUrlDraft('')
-                          setUrlLabelDraft('')
-                        }}
+                        onClick={cancelEditUrl}
                         className="text-surface-400 hover:text-surface-200 rounded-md px-3 py-1 text-xs transition-colors"
                       >
                         Cancel
                       </button>
                     </div>
                   </div>
-                )}
-              </div>
-            )}
+                ) : (
+                  <div key={u.id} className="group flex items-center gap-2">
+                    <ProviderIcon url={u.url} />
+                    {isReviewLink(u.url) && (
+                      <button
+                        onClick={() => handleCycleStatus(u)}
+                        disabled={savingSection === 'links'}
+                        title={`${linkStatusLabel(u.status)}: click to change`}
+                        aria-label={`Status: ${linkStatusLabel(u.status)}. Change status`}
+                        className="hover:bg-surface-700 flex h-5 w-5 shrink-0 items-center justify-center rounded transition-colors disabled:opacity-50"
+                      >
+                        <LinkStatusIcon status={u.status} size={13} />
+                      </button>
+                    )}
+                    <a
+                      href={safeLinkHref(u.url)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-surface-300 hover:text-surface-100 min-w-0 truncate text-sm transition-colors hover:underline"
+                      title={u.url}
+                    >
+                      {u.label}
+                    </a>
+                    {confirmDeleteUrlId === u.id ? (
+                      <div className="ml-auto flex shrink-0 items-center gap-1.5">
+                        <span className="text-surface-400 text-xs">Delete?</span>
+                        <button
+                          onClick={() => handleDeleteUrl(u.id)}
+                          className="rounded bg-red-700 px-1.5 py-0.5 text-xs font-medium text-red-100 transition-colors hover:bg-red-600"
+                        >
+                          Delete
+                        </button>
+                        <button
+                          onClick={() => setConfirmDeleteUrlId(null)}
+                          className="text-surface-400 hover:text-surface-200 text-xs transition-colors"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="ml-auto hidden shrink-0 items-center gap-0.5 group-focus-within:flex group-hover:flex">
+                        <LinkAction
+                          label={copiedLinkId === u.id ? 'Copied!' : 'Copy link'}
+                          onClick={() => handleCopyLink(u)}
+                        >
+                          {copiedLinkId === u.id ? (
+                            <polyline points="20 6 9 17 4 12" />
+                          ) : (
+                            <>
+                              <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+                              <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+                            </>
+                          )}
+                        </LinkAction>
+                        {isReviewLink(u.url) && (
+                          <LinkAction
+                            label={copiedUrlId === u.id ? 'Copied!' : 'Copy Slack review message'}
+                            onClick={() => handleCopyForSlack(u)}
+                          >
+                            {copiedUrlId === u.id ? (
+                              <polyline points="20 6 9 17 4 12" />
+                            ) : (
+                              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                            )}
+                          </LinkAction>
+                        )}
+                        <LinkAction
+                          label="Edit link"
+                          onClick={() => startEditUrl(u.id, u.url, u.label)}
+                        >
+                          <path d="M12 20h9" />
+                          <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z" />
+                        </LinkAction>
+                        <LinkAction label="Remove link" onClick={() => setConfirmDeleteUrlId(u.id)}>
+                          <line x1="18" y1="6" x2="6" y2="18" />
+                          <line x1="6" y1="6" x2="18" y2="18" />
+                        </LinkAction>
+                      </div>
+                    )}
+                  </div>
+                ),
+              )}
+
+              {showAddUrl && (
+                <div className="flex flex-col gap-1.5 pt-0.5">
+                  <input
+                    ref={urlInputRef}
+                    autoFocus
+                    value={urlDraft}
+                    onChange={(e) => setUrlDraft(e.target.value)}
+                    onPaste={() => {
+                      setTimeout(() => {
+                        const url = urlInputRef.current?.value.trim() ?? ''
+                        if (url) setUrlLabelDraft((prev) => prev || suggestLabel(url) || url)
+                        urlLabelInputRef.current?.focus()
+                        urlLabelInputRef.current?.select()
+                      }, 0)
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') handleAddUrl()
+                      if (e.key === 'Escape') {
+                        setShowAddUrl(false)
+                        setUrlDraft('')
+                        setUrlLabelDraft('')
+                      }
+                    }}
+                    placeholder="URL"
+                    className="border-surface-600 bg-surface-700 text-surface-100 placeholder:text-surface-500 focus:border-surface-400 w-full rounded-md border px-2.5 py-1 text-sm focus:outline-none"
+                  />
+                  <input
+                    ref={urlLabelInputRef}
+                    value={urlLabelDraft}
+                    onChange={(e) => setUrlLabelDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') handleAddUrl()
+                      if (e.key === 'Escape') {
+                        setShowAddUrl(false)
+                        setUrlDraft('')
+                        setUrlLabelDraft('')
+                      }
+                    }}
+                    placeholder={suggestLabel(urlDraft) || 'Label (optional)'}
+                    className="border-surface-600 bg-surface-700 text-surface-100 placeholder:text-surface-500 focus:border-surface-400 w-full rounded-md border px-2.5 py-1 text-sm focus:outline-none"
+                  />
+                  <div className="flex gap-1.5">
+                    <button
+                      onClick={handleAddUrl}
+                      disabled={!urlDraft.trim()}
+                      className="bg-surface-700 text-surface-200 hover:bg-surface-600 rounded-md px-3 py-1 text-xs font-medium transition-colors disabled:opacity-40"
+                    >
+                      Add
+                    </button>
+                    <button
+                      onClick={() => {
+                        setShowAddUrl(false)
+                        setUrlDraft('')
+                        setUrlLabelDraft('')
+                      }}
+                      className="text-surface-400 hover:text-surface-200 rounded-md px-3 py-1 text-xs transition-colors"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
+
+          {/* History */}
+          <div>
+            <span className="text-surface-500 text-xs tracking-wide uppercase">History</span>
+            <HistoryTimeline events={historyEvents} />
+          </div>
+
+          {/* Actions sit at the end of the rail, so the header row is all title */}
+          {!isEditingDescription && (
+            <div className="-mx-2 flex flex-col pt-2">
+              {task.isDoc ? (
+                <button
+                  onClick={toggleDoc}
+                  className="text-surface-300 hover:text-surface-100 hover:bg-surface-800 flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-xs font-medium transition-colors"
+                >
+                  Convert to task
+                </button>
+              ) : task.archived ? (
+                <button
+                  onClick={toggleArchived}
+                  className="text-surface-300 hover:text-surface-100 hover:bg-surface-800 flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-xs font-medium transition-colors"
+                >
+                  <ButtonIcon>
+                    <polyline points="21 8 21 21 3 21 3 8" />
+                    <rect x="1" y="3" width="22" height="5" />
+                    <line x1="10" y1="12" x2="14" y2="12" />
+                  </ButtonIcon>
+                  Unarchive
+                </button>
+              ) : (
+                <>
+                  <button
+                    onClick={toggleComplete}
+                    title={task.completed ? 'Reopen task' : 'Mark task as done'}
+                    className={
+                      task.completed
+                        ? 'text-surface-300 hover:text-surface-100 hover:bg-surface-800 flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-xs font-medium transition-colors'
+                        : 'hover:bg-surface-800 flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-xs font-medium text-emerald-400 transition-colors hover:text-emerald-300'
+                    }
+                  >
+                    <ButtonIcon>
+                      {task.completed ? (
+                        <>
+                          <polyline points="1 4 1 10 7 10" />
+                          <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" />
+                        </>
+                      ) : (
+                        <polyline points="20 6 9 17 4 12" />
+                      )}
+                    </ButtonIcon>
+                    {task.completed ? 'Reopen' : 'Done'}
+                  </button>
+                  <button
+                    onClick={toggleArchived}
+                    title="Archive task"
+                    className="text-surface-300 hover:text-surface-100 hover:bg-surface-800 flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-xs font-medium transition-colors"
+                  >
+                    <ButtonIcon>
+                      <polyline points="21 8 21 21 3 21 3 8" />
+                      <rect x="1" y="3" width="22" height="5" />
+                      <line x1="10" y1="12" x2="14" y2="12" />
+                    </ButtonIcon>
+                    Archive
+                  </button>
+                  <button
+                    onClick={toggleDoc}
+                    title="Convert to doc"
+                    className="text-surface-300 hover:text-surface-100 hover:bg-surface-800 flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-xs font-medium transition-colors"
+                  >
+                    <DocIcon />
+                    Convert to doc
+                  </button>
+                </>
+              )}
+              <button
+                onClick={() => setShowDeleteConfirm(true)}
+                title="Delete task"
+                className="hover:bg-surface-800 flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-xs font-medium text-red-400 transition-colors hover:text-red-300"
+              >
+                <ButtonIcon>
+                  <polyline points="3 6 5 6 21 6" />
+                  <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                  <path d="M10 11v6M14 11v6M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+                </ButtonIcon>
+                Delete
+              </button>
+            </div>
+          )}
         </div>
 
         {!isEditingDescription && <div className="border-surface-700/70 border-t xl:hidden" />}
 
         <div
-          // Top padding on the children, not the scroll container: sticky insets count
-          // from its padding edge, which left a gap above the header
-          className={`min-w-0 ${isEditingDescription ? 'flex-1' : '-mt-3 w-full max-w-5xl xl:mt-0 xl:flex-1'}`}
+          className={`min-w-0 ${isEditingDescription ? 'flex-1 pt-2' : '-mt-3 w-full max-w-5xl xl:mt-0 xl:max-w-none xl:flex-1'}`}
         >
-          {/* Sticky so Edit stays reachable while scrolling a long description; the editor
-              scrolls internally, so it isn't sticky there (the editor would slide under it) */}
-          <div
-            className={`flex items-center justify-between pt-3 pb-2 ${
-              isEditingDescription ? '' : 'bg-surface-900 sticky top-0 z-10'
-            }`}
-          >
-            <label className="text-surface-400 text-xs tracking-wide uppercase">Description</label>
-            <div className="flex items-center gap-2">
-              {isEditingDescription ? (
-                <>
-                  {autoSaveStatus === 'pending' && (
-                    <span className="text-surface-500 text-xs">Unsaved…</span>
-                  )}
-                  {autoSaveStatus === 'saving' && (
-                    <span className="text-surface-400 flex items-center gap-1.5 text-xs">
-                      <span className="border-surface-500 border-t-accent-500 h-3 w-3 animate-spin rounded-full border-2" />
-                      Saving…
-                    </span>
-                  )}
-                  {autoSaveStatus === 'saved' && (
-                    <span className="text-xs text-emerald-400">Saved</span>
-                  )}
-                  <button
-                    onClick={handleDone}
-                    disabled={autoSaveStatus === 'saving'}
-                    className="bg-surface-600 text-surface-100 hover:bg-surface-500 rounded-md px-2.5 py-1 text-xs font-medium transition-colors disabled:opacity-50"
-                  >
-                    Save
-                  </button>
-                </>
-              ) : (
-                <button
-                  onClick={() => setIsEditingDescription(true)}
-                  // py-1 matches the edit-mode Done button, so the row keeps its height
-                  className="text-surface-400 hover:text-surface-200 py-1 text-xs transition-colors"
-                >
-                  Edit
-                </button>
-              )}
+          {!isEditingDescription && (
+            <div className="flex min-h-9 items-center pt-3 pb-2">
+              <label className="text-surface-400 text-xs tracking-wide uppercase">
+                Description
+              </label>
             </div>
-          </div>
+          )}
 
           {isEditingDescription ? (
             <div>
@@ -1635,7 +1609,7 @@ export default function TaskDetail({
                   <MDEditor
                     value={descriptionDraft}
                     onChange={(val) => setDescriptionDraft(val || '')}
-                    height="max(360px, calc(100dvh - 11rem))"
+                    height="max(360px, calc(100dvh - 8.5rem))"
                     visibleDragbar={false}
                     preview="live"
                     textareaProps={suggestionTextareaProps}

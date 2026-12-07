@@ -109,6 +109,19 @@ describe('initial load', () => {
 })
 
 describe('detail panel', () => {
+  it('keeps the panel open, empty, when switching tabs until it is closed', async () => {
+    await renderReady([makeTask({ id: 'a', title: 'Alpha' })])
+    fireEvent.click(await screen.findByRole('button', { name: /^Alpha/ }))
+    expect(await screen.findByRole('heading', { name: 'Alpha' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByTitle('Done'))
+    expect(screen.queryByRole('heading', { name: 'Alpha' })).not.toBeInTheDocument()
+    expect(screen.getByText('Select a task to see its details')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+    expect(screen.queryByText('Select a task to see its details')).not.toBeInTheDocument()
+  })
+
   async function openDoneTaskFromSearch() {
     const done = makeTask({ id: 'a', title: 'Alpha', completed: true, dueDate: '2026-01-01' })
     await renderReady([done])
@@ -720,6 +733,23 @@ describe('drag-and-drop reorder', () => {
     const dragB = makeTask({ id: 'drag-b', title: 'Drag B' })
     const dragC = makeTask({ id: 'drag-c', title: 'Drag C', archived: true })
     const { container } = await renderReady([dragA, dragB, dragC])
+
+    const wrapperA = screen.getByText('Drag A').closest('[draggable]')!
+    const dropZone = container.querySelector('.h-4')!
+    reorderTasks.mockResolvedValueOnce(undefined)
+
+    fireEvent.dragStart(wrapperA, { dataTransfer: {} })
+    fireEvent.dragOver(dropZone, { dataTransfer: {} })
+    fireEvent.drop(dropZone, { dataTransfer: {} })
+
+    await waitFor(() => expect(reorderTasks).toHaveBeenCalledWith(['drag-b', 'drag-a']))
+  })
+
+  it('reorders tasks by their position in the Tasks view when a doc sorts first', async () => {
+    const doc = makeTask({ id: 'drag-doc', title: 'Drag doc', isDoc: true })
+    const dragA = makeTask({ id: 'drag-a', title: 'Drag A' })
+    const dragB = makeTask({ id: 'drag-b', title: 'Drag B' })
+    const { container } = await renderReady([doc, dragA, dragB])
 
     const wrapperA = screen.getByText('Drag A').closest('[draggable]')!
     const dropZone = container.querySelector('.h-4')!
