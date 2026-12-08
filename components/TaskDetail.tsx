@@ -528,7 +528,12 @@ export default function TaskDetail({
       if (!match) return
       const start = cursor - match[1].length - 1
       const target = suggestion.items[index]
-      applySuggestionInsertion(textarea, start, cursor, `[${target.title}](#${target.id})`)
+      applySuggestionInsertion(
+        textarea,
+        start,
+        cursor,
+        `[${target.title.replace(/[[\]]/g, '\\$&')}](#${target.id})`,
+      )
       return
     }
 
@@ -544,7 +549,8 @@ export default function TaskDetail({
     // Capture phase: React runs it at the root, before the wrapper's list-continuation
     // listeners and the editor's native keydown, which would otherwise eat Enter/Tab.
     onKeyDownCapture: (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-      if (suggestion && suggestion.items.length > 0) {
+      // Enter commits an IME candidate, not the highlighted suggestion
+      if (suggestion && suggestion.items.length > 0 && !e.nativeEvent.isComposing) {
         if (e.key === 'ArrowDown') {
           e.preventDefault()
           setSuggestionIndex((i) => Math.min(i + 1, suggestion.items.length - 1))

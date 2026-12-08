@@ -185,6 +185,11 @@ describe('relativizeUploads', () => {
     ).toBe('![a](uploads/a.png)\nuploads/b.pdf\n<img src="uploads/c.png"> [d] uploads/d.txt')
   })
 
+  it('ignores /uploads/. and /uploads/.. in prose', () => {
+    const prose = 'files are in /uploads/. or /uploads/..'
+    expect(relativizeUploads(prose)).toBe(prose)
+  })
+
   it('leaves /uploads/ inside URLs on other hosts alone', () => {
     const external = '![x](https://gitlab.example.com/group/proj/uploads/abc123/x.png)'
     expect(relativizeUploads(external)).toBe(external)

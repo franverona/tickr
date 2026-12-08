@@ -20,10 +20,18 @@ const REQUEST_TIMEOUT_MS = 10_000
 const checkedAt = new Map<string, number>()
 // Set after a 429 or a network error, so a dead connection isn't retried on every trigger
 let pausedUntil = 0
+// Last full scan: within SYNC_INTERVAL_MS no link is due, so the sync skips loading every task
+let lastScanAt = 0
+
+// After a link is added or edited, so the next sync checks it right away
+export function markGitlabLinksChanged() {
+  lastScanAt = 0
+}
 
 export function resetGitlabThrottle() {
   checkedAt.clear()
   pausedUntil = 0
+  lastScanAt = 0
   running = null
   finished = []
 }
@@ -56,7 +64,7 @@ export function mapMrState(mr: { state: string; draft?: boolean }): LinkStatus |
 // statuses. Returns the links it changed.
 export async function syncGitlabStatuses(repo: TaskRepository): Promise<LinkStatusChange[]> {
   const token = process.env.GITLAB_TOKEN
-  if (!token || Date.now() < pausedUntil) return []
+  if (!token || Date.now() < pausedUntil || Date.now() - lastScanAt < SYNC_INTERVAL_MS) return []
 
   const changes: LinkStatusChange[] = []
   try {
@@ -90,6 +98,8 @@ export async function syncGitlabStatuses(repo: TaskRepository): Promise<LinkStat
       }
     }
     const picked = requests.slice(0, MAX_REQUESTS_PER_SYNC)
+    // Links left past the cap are still due, so the next trigger must scan again
+    if (picked.length === requests.length) lastScanAt = now
     for (const [, links] of picked)
       for (const { link } of links) checkedAt.set(`${link.id} ${link.url}`, now)
 

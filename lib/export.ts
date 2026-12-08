@@ -1,3 +1,4 @@
+import { localDateKey } from './dates'
 import type { Tag, Task } from './types'
 
 export function exportToJSON(tasks: Task[], tags: Tag[]): string {
@@ -109,8 +110,9 @@ function downloadBlob(blob: Blob, filename: string): void {
 }
 
 // Only local paths: /uploads/ at the start of a line or after whitespace, (, a
-// quote, [ or <. Leaves other hosts' URLs (e.g. GitLab's /proj/uploads/…) alone.
-const LOCAL_UPLOAD_RE = /(?<=^|[\s("'[<])\/uploads\/([\w.-]+)/gm
+// quote, [ or <. Leaves other hosts' URLs (e.g. GitLab's /proj/uploads/…) alone. The name starts
+// with \w so `/uploads/.` or `/uploads/..` in prose isn't read as a directory.
+const LOCAL_UPLOAD_RE = /(?<=^|[\s("'[<])\/uploads\/(\w[\w.-]*)/gm
 
 /** Rewrites local /uploads/ paths to relative uploads/ so the ZIP is self-contained */
 export function relativizeUploads(description: string): string {
@@ -172,7 +174,6 @@ export async function exportToZip(
     compressionOptions: { level: 6 },
   })
 
-  const date = new Date().toISOString().split('T')[0]
-  downloadBlob(blob, `tickr-tasks-${date}.zip`)
+  downloadBlob(blob, `tickr-tasks-${localDateKey()}.zip`)
   return skipped
 }

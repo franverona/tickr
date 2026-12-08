@@ -121,6 +121,7 @@ export default function Page() {
   const [isQuickAdding, setIsQuickAdding] = useState(false)
   const [quickTags, setQuickTags] = useState<string[]>([])
   const [isQuickFocused, setIsQuickFocused] = useState(false)
+  const [today, setToday] = useState(() => localDateKey())
   const [isSearchOpen, setIsSearchOpen] = useState(false)
   const searchInputRef = useRef<HTMLInputElement>(null)
   const [isCreateOpen, setIsCreateOpen] = useState(false)
@@ -170,7 +171,7 @@ export default function Page() {
       .catch(() => setLoadError(true))
   }, [])
 
-  // A filter tag deleted in another tab would make every quick add fail
+  // A filter or quick-add tag deleted in another tab would make every quick add fail
   useEffect(() => {
     function refreshTags() {
       if (document.visibilityState !== 'visible') return
@@ -178,6 +179,7 @@ export default function Page() {
         .then((g) => {
           setTags(g)
           setTagFilter((f) => f.filter((id) => g.some((t) => t.id === id)))
+          setQuickTags((q) => q.filter((id) => g.some((t) => t.id === id)))
         })
         .catch(() => {})
     }
@@ -222,10 +224,26 @@ export default function Page() {
     else localStorage.removeItem(SELECTED_TASK_STORAGE_KEY)
   }, [selectedTaskId])
 
+  // A tab left open past midnight re-renders the due badges and re-runs the reminder.
+  // The +1s keeps an early timer from landing on the old day and never rescheduling.
+  useEffect(() => {
+    const midnight = new Date()
+    midnight.setHours(24, 0, 1, 0)
+    const timer = setTimeout(() => setToday(localDateKey()), midnight.getTime() - Date.now())
+    // Background tabs throttle timers
+    function onVisible() {
+      if (document.visibilityState === 'visible') setToday(localDateKey())
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [today])
+
   // At most once per calendar day, so a same-day reload doesn't re-prompt
   useEffect(() => {
     if (isLoading || typeof Notification === 'undefined') return
-    const today = localDateKey()
     if (localStorage.getItem(DUE_NOTIFY_STORAGE_KEY) === today) return
 
     const due = tasks.filter(
@@ -258,7 +276,7 @@ export default function Page() {
         if (permission === 'granted') notify()
       })
     }
-  }, [isLoading, tasks])
+  }, [isLoading, tasks, today])
 
   useEffect(() => {
     function onClickOutside(e: MouseEvent) {
@@ -443,6 +461,7 @@ export default function Page() {
   function handleTagDeleted(id: string) {
     setTags((prev) => prev.filter((t) => t.id !== id))
     setTagFilter((f) => f.filter((t) => t !== id))
+    setQuickTags((q) => q.filter((t) => t !== id))
     setTasks((prev) =>
       prev.map((t) =>
         t.tags.includes(id) ? { ...t, tags: t.tags.filter((tid) => tid !== id) } : t,

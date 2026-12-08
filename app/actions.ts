@@ -2,7 +2,7 @@
 
 import { getRepository } from '@/lib/db'
 import { TagNameError } from '@/lib/db/slug'
-import { pollGitlabSync, type LinkStatusChange } from '@/lib/gitlab'
+import { markGitlabLinksChanged, pollGitlabSync, type LinkStatusChange } from '@/lib/gitlab'
 import { isLinkStatus, type LinkStatus, type Tag, type Task } from '@/lib/types'
 import type { ImportedTag, ImportedTask } from '@/lib/import'
 
@@ -50,7 +50,9 @@ export async function createTask(data: {
   isDoc?: boolean
   urls?: { url: string; label: string }[]
 }): Promise<Task> {
-  return getRepository().createTask(data)
+  const task = await getRepository().createTask(data)
+  if (data.urls?.length) markGitlabLinksChanged()
+  return task
 }
 
 export async function updateTask(
@@ -126,7 +128,9 @@ export async function addTaskUrl(
   taskId: string,
   data: { url: string; label: string },
 ): Promise<Task> {
-  return getRepository().addTaskUrl(taskId, data)
+  const task = await getRepository().addTaskUrl(taskId, data)
+  markGitlabLinksChanged()
+  return task
 }
 
 export async function deleteTaskUrl(taskId: string, urlId: string): Promise<Task> {
@@ -138,7 +142,9 @@ export async function updateTaskUrl(
   urlId: string,
   data: { url: string; label: string },
 ): Promise<Task> {
-  return getRepository().updateTaskUrl(taskId, urlId, data)
+  const task = await getRepository().updateTaskUrl(taskId, urlId, data)
+  markGitlabLinksChanged()
+  return task
 }
 
 export async function setTaskUrlStatus(
