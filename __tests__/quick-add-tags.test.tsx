@@ -103,3 +103,24 @@ it('adds tags picked under the focused input, and submits on Enter', async () =>
     expect.objectContaining({ title: 'Fix login', tags: ['bug', 'backend'] }),
   )
 })
+
+it('drops a picked quick-add tag deleted in another tab', async () => {
+  getTasks.mockResolvedValue([makeTask({ id: 'a', title: 'Alpha' })])
+  getTags.mockResolvedValue(TAGS)
+  createTask.mockResolvedValueOnce(makeTask({ id: 'b', title: 'Fix login' }))
+  render(<Page />)
+
+  const input = await screen.findByRole('textbox', { name: 'Quick add task' })
+  fireEvent.focusIn(input)
+  fireEvent.click(screen.getByRole('button', { name: '+ Add tag' }))
+  fireEvent.click(within(input.closest('form')!).getByRole('button', { name: 'Bug' }))
+
+  getTags.mockResolvedValue([TAGS[0]])
+  fireEvent(document, new Event('visibilitychange'))
+  await waitFor(() => expect(getTags).toHaveBeenCalledTimes(2))
+
+  fireEvent.change(input, { target: { value: 'Fix login' } })
+  fireEvent.keyDown(input, { key: 'Enter' })
+  await waitFor(() => expect(createTask).toHaveBeenCalled())
+  expect(createTask).toHaveBeenLastCalledWith(expect.objectContaining({ tags: [] }))
+})

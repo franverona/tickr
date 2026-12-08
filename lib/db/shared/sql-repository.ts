@@ -390,14 +390,23 @@ export function createSqlTaskRepository<Bool>(
       urlId: string,
       data: { url: string; label: string },
     ): Promise<Task> {
-      return changeTaskUrls(taskId, (trx) =>
-        trx
+      const url = data.url.trim()
+      return changeTaskUrls(taskId, async (trx) => {
+        // A new URL is a different MR: its old merged/closed status would stop the sync checking it
+        await trx
           .updateTable('task_urls')
-          .set({ url: data.url.trim(), label: data.label.trim() })
+          .set({ status: null })
           .where('id', '=', urlId)
           .where('task_id', '=', taskId)
-          .execute(),
-      )
+          .where('url', '!=', url)
+          .execute()
+        await trx
+          .updateTable('task_urls')
+          .set({ url, label: data.label.trim() })
+          .where('id', '=', urlId)
+          .where('task_id', '=', taskId)
+          .execute()
+      })
     },
 
     async setTaskUrlStatus(

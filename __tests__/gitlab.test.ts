@@ -5,6 +5,7 @@ import type { DbSchema } from '../lib/db/types'
 import { ensureSchema } from '../lib/db/sqlite/migrate'
 import { SqliteTaskRepository } from '../lib/db/sqlite/repository'
 import {
+  markGitlabLinksChanged,
   mapMrState,
   parseMrUrl,
   pollGitlabSync,
@@ -152,6 +153,7 @@ describe('syncGitlabStatuses', () => {
       url: `${GL}/acme/app/-/merge_requests/2`,
       label: '',
     })
+    markGitlabLinksChanged()
     respond([{ iid: 2, state: 'merged' }])
     expect(await syncGitlabStatuses(repo)).toEqual([
       { taskId: t.id, urlId: withNew.urls[1].id, status: 'merged' },
@@ -163,9 +165,19 @@ describe('syncGitlabStatuses', () => {
       url: `${GL}/acme/app/-/merge_requests/3`,
       label: '',
     })
+    markGitlabLinksChanged()
     respond([{ iid: 3, state: 'opened', draft: true }])
     await syncGitlabStatuses(repo)
     expect(fetchMock.mock.calls[2][0]).toContain('iids%5B%5D=3')
+  })
+
+  it('skips loading tasks within the interval after a full scan', async () => {
+    await taskWithLinks([`${GL}/acme/app/-/merge_requests/1`])
+    respond([{ iid: 1, state: 'opened' }])
+    await syncGitlabStatuses(repo)
+    const getTasks = vi.spyOn(repo, 'getTasks')
+    await syncGitlabStatuses(repo)
+    expect(getTasks).not.toHaveBeenCalled()
   })
 
   it('runs concurrent calls without fetching the same links twice', async () => {

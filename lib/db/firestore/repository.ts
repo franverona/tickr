@@ -295,9 +295,13 @@ export class FirestoreTaskRepository implements TaskRepository {
     const current = await ref.get()
     if (!current.exists) throw new Error(`Task ${taskId} not found`)
     const currentData = current.data() as FirestoreTaskDoc
-    const urls = currentData.urls.map((u) =>
-      u.id === urlId ? { ...u, url: data.url.trim(), label: data.label.trim() } : u,
-    )
+    const url = data.url.trim()
+    const label = data.label.trim()
+    const urls = currentData.urls.map((u) => {
+      if (u.id !== urlId) return u
+      // A new URL is a different MR: its old merged/closed status would stop the sync checking it
+      return u.url === url ? { ...u, label } : { id: u.id, url, label }
+    })
     await ref.update({ urls, updatedAt: new Date().toISOString() })
     const updated = await ref.get()
     return docToTask(updated)

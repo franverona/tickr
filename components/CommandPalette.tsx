@@ -98,6 +98,8 @@ export default function CommandPalette({
   }
 
   function handleInputKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+    // Enter commits an IME candidate, not the highlighted item
+    if (e.nativeEvent.isComposing) return
     if (e.key === 'ArrowDown') {
       e.preventDefault()
       setActiveIndex((i) => (items.length === 0 ? 0 : (i + 1) % items.length))
