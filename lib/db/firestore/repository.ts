@@ -257,6 +257,27 @@ export class FirestoreTaskRepository implements TaskRepository {
     }
   }
 
+  async archiveCompletedBefore(cutoff: string): Promise<void> {
+    const db = await this.ready()
+    // Equality-only filters need no composite index; the rest is filtered here
+    const snap = await this.tasksCol
+      .where('completed', '==', true)
+      .where('archived', '==', false)
+      .get()
+    const due = snap.docs.filter((doc) => {
+      const data = doc.data() as FirestoreTaskDoc
+      return !data.isDoc && data.completedAt !== null && data.completedAt < cutoff
+    })
+    const now = new Date().toISOString()
+    for (const group of chunk(due)) {
+      const batch = db.batch()
+      for (const doc of group) {
+        batch.update(doc.ref, { archived: true, archivedAt: now, updatedAt: now })
+      }
+      await batch.commit()
+    }
+  }
+
   async deleteTask(id: string): Promise<void> {
     await this.ready()
     await this.tasksCol.doc(id).delete()

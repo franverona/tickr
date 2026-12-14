@@ -477,3 +477,58 @@ describe('doc conversion per backend', () => {
     await assertDocConversion(makeFirestoreRepo())
   })
 })
+
+async function assertAutoArchive(repo: TaskRepository): Promise<void> {
+  const cutoff = '2026-11-16T12:00:00.000Z'
+  const base = { description: '', tags: [], dueDate: null, links: [] }
+  await repo.importTasks(
+    [
+      {
+        ...base,
+        title: 'old',
+        completed: true,
+        archived: false,
+        completedAt: '2026-11-01T00:00:00.000Z',
+      },
+      { ...base, title: 'boundary', completed: true, archived: false, completedAt: cutoff },
+      { ...base, title: 'active', completed: false, archived: false },
+    ],
+    true,
+  )
+  await repo.archiveCompletedBefore(cutoff)
+  const byTitle = Object.fromEntries((await repo.getTasks()).map((t) => [t.title, t]))
+  expect(byTitle.old.archived).toBe(true)
+  expect(byTitle.old.archivedAt).not.toBeNull()
+  expect(byTitle.boundary.archived).toBe(false)
+  expect(byTitle.active.archived).toBe(false)
+}
+
+describe('auto-archive per backend', () => {
+  it('sqlite', async () => {
+    await assertAutoArchive(await makeSqliteRepo())
+  })
+
+  it('postgres', async (ctx) => {
+    if (!(await isPostgresAvailable())) {
+      ctx.skip()
+      return
+    }
+    await assertAutoArchive(makePostgresRepo())
+  })
+
+  it('mysql', async (ctx) => {
+    if (!(await isMysqlAvailable())) {
+      ctx.skip()
+      return
+    }
+    await assertAutoArchive(makeMysqlRepo())
+  })
+
+  it('firestore', async (ctx) => {
+    if (!(await isFirestoreAvailable())) {
+      ctx.skip()
+      return
+    }
+    await assertAutoArchive(makeFirestoreRepo())
+  })
+})
