@@ -191,7 +191,7 @@ function escapeHtml(s: string): string {
 const HTML_STYLE = `body{font:16px/1.6 system-ui,sans-serif;max-width:50rem;margin:2rem auto;padding:0 1rem;color:#1f2328}
 img,video{max-width:100%}pre,code{background:#f6f8fa;border-radius:4px}pre{padding:1rem;overflow:auto}
 @media print{body{margin:0;max-width:none}pre{white-space:pre-wrap}img{break-inside:avoid}}
-table{border-collapse:collapse}td,th{border:1px solid #d0d7de;padding:4px 8px}.anchor{display:none}`
+table{border-collapse:collapse}td,th{border:1px solid #d0d7de;padding:4px 8px}.anchor,.copied{display:none}`
 
 // Absolute, so images still load from the app when the file is opened elsewhere
 function absoluteUploads(task: Task): Task {
