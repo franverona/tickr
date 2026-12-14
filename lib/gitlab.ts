@@ -1,4 +1,5 @@
 import type { TaskRepository } from './db/types'
+import { githubApiBase, mapPrState, parsePrUrl } from './github'
 import type { LinkStatus, Task, TaskUrl } from './types'
 
 // A link whose status the sync changed
@@ -59,18 +60,31 @@ export function mapMrState(mr: { state: string; draft?: boolean }): LinkStatus |
   return undefined
 }
 
-// Syncs the non-archived, non-doc, not yet merged/closed GitLab MR links not checked in the last
-// SYNC_INTERVAL_MS, so callers can trigger it freely. Never throws: failures keep the stored
-// statuses. Returns the links it changed.
+type Due = { task: Task; link: TaskUrl; iid: number }
+
+// Syncs the non-archived, non-doc, not yet merged/closed GitLab MR and GitHub PR links not checked
+// in the last SYNC_INTERVAL_MS, each provider only if its token is set, so callers can trigger it
+// freely. Never throws: failures keep the stored statuses. Returns the links it changed.
 export async function syncGitlabStatuses(repo: TaskRepository): Promise<LinkStatusChange[]> {
-  const token = process.env.GITLAB_TOKEN
-  if (!token || Date.now() < pausedUntil || Date.now() - lastScanAt < SYNC_INTERVAL_MS) return []
+  const glToken = process.env.GITLAB_TOKEN
+  const ghToken = process.env.GITHUB_TOKEN
+  if (
+    (!glToken && !ghToken) ||
+    Date.now() < pausedUntil ||
+    Date.now() - lastScanAt < SYNC_INTERVAL_MS
+  )
+    return []
 
   const changes: LinkStatusChange[] = []
   try {
-    const base = (process.env.GITLAB_URL || 'https://gitlab.com').replace(/\/+$/, '')
-    new URL(base) // a bad GITLAB_URL throws here, into the catch below
-    const byProject = new Map<string, { task: Task; link: TaskUrl; iid: number }[]>()
+    const glBase = (process.env.GITLAB_URL || 'https://gitlab.com').replace(/\/+$/, '')
+    const ghBase = (process.env.GITHUB_URL || 'https://github.com').replace(/\/+$/, '')
+    // A bad GITLAB_URL or GITHUB_URL throws here, into the catch below
+    if (glToken) new URL(glBase)
+    const ghApi = ghToken ? githubApiBase(ghBase) : ''
+    const byProject = new Map<string, Due[]>()
+    // One request per PR: GitHub can't list PRs by number
+    const byPr = new Map<string, Due[]>()
     const tasks = await repo.getTasks()
     // No await from here until every picked link is marked, so concurrent calls don't overlap
     const now = Date.now()
@@ -79,64 +93,85 @@ export async function syncGitlabStatuses(repo: TaskRepository): Promise<LinkStat
       for (const link of task.urls) {
         if (link.status === 'merged' || link.status === 'closed') continue
         if (now - (checkedAt.get(`${link.id} ${link.url}`) ?? 0) < SYNC_INTERVAL_MS) continue
-        const ref = parseMrUrl(link.url, base)
-        if (!ref) continue
-        byProject.set(ref.project, [
-          ...(byProject.get(ref.project) ?? []),
-          { task, link, iid: ref.iid },
-        ])
+        const mr = glToken ? parseMrUrl(link.url, glBase) : null
+        const pr = !mr && ghToken ? parsePrUrl(link.url, ghBase) : null
+        if (mr)
+          byProject.set(mr.project, [
+            ...(byProject.get(mr.project) ?? []),
+            { task, link, iid: mr.iid },
+          ])
+        if (pr) {
+          const key = `${pr.repo}/pulls/${pr.number}`
+          byPr.set(key, [...(byPr.get(key) ?? []), { task, link, iid: pr.number }])
+        }
       }
     }
 
     // One request per project (more past MAX_IIDS_PER_REQUEST distinct MRs)
-    const requests: [string, { task: Task; link: TaskUrl; iid: number }[]][] = []
+    const requests: { gitlab: boolean; name: string; url: string; links: Due[] }[] = []
     for (const [project, links] of byProject) {
       const iids = [...new Set(links.map((l) => l.iid))]
       for (let i = 0; i < iids.length; i += MAX_IIDS_PER_REQUEST) {
         const chunk = new Set(iids.slice(i, i + MAX_IIDS_PER_REQUEST))
-        requests.push([project, links.filter((l) => chunk.has(l.iid))])
+        const params = new URLSearchParams({ per_page: String(MAX_IIDS_PER_REQUEST) })
+        for (const iid of chunk) params.append('iids[]', String(iid))
+        requests.push({
+          gitlab: true,
+          name: project,
+          url: `${glBase}/api/v4/projects/${encodeURIComponent(project)}/merge_requests?${params}`,
+          links: links.filter((l) => chunk.has(l.iid)),
+        })
       }
     }
+    for (const [key, links] of byPr)
+      requests.push({ gitlab: false, name: key, url: `${ghApi}/repos/${key}`, links })
     const picked = requests.slice(0, MAX_REQUESTS_PER_SYNC)
     // Links left past the cap are still due, so the next trigger must scan again
     if (picked.length === requests.length) lastScanAt = now
-    for (const [, links] of picked)
+    for (const { links } of picked)
       for (const { link } of links) checkedAt.set(`${link.id} ${link.url}`, now)
 
-    // Sequential, to stay far below GitLab's rate limits
-    for (const [project, links] of picked) {
-      const params = new URLSearchParams({ per_page: String(MAX_IIDS_PER_REQUEST) })
-      for (const iid of new Set(links.map((l) => l.iid))) params.append('iids[]', String(iid))
-      const res = await fetch(
-        `${base}/api/v4/projects/${encodeURIComponent(project)}/merge_requests?${params}`,
-        {
-          headers: { 'PRIVATE-TOKEN': token },
-          cache: 'no-store',
-          // fetch keeps custom headers on a cross-origin redirect, which would leak the token. Not
-          // 'error': a throw would pause the whole sync, so the 3xx is skipped as not ok below
-          redirect: 'manual',
-          signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-        },
-      )
-      if (res.status === 429) {
+    // Sequential, to stay far below the providers' rate limits
+    for (const { gitlab, name, url, links } of picked) {
+      const provider = gitlab ? 'GitLab' : 'GitHub'
+      const res = await fetch(url, {
+        headers: gitlab
+          ? { 'PRIVATE-TOKEN': glToken! }
+          : { Authorization: `Bearer ${ghToken}`, Accept: 'application/vnd.github+json' },
+        cache: 'no-store',
+        // fetch keeps custom headers on a cross-origin redirect, which would leak the token. Not
+        // 'error': a throw would pause the whole sync, so the 3xx is skipped as not ok below
+        redirect: 'manual',
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      })
+      // GitHub signals its rate limits with a 403 too
+      const limited =
+        res.status === 429 ||
+        (!gitlab &&
+          res.status === 403 &&
+          (res.headers.get('X-RateLimit-Remaining') === '0' || res.headers.has('Retry-After')))
+      if (limited) {
         const retryAfterMs = Number(res.headers.get('Retry-After')) * 1000 || 0
         pausedUntil = Date.now() + Math.max(retryAfterMs, SYNC_INTERVAL_MS)
-        console.warn('GitLab sync: rate limited, retrying later')
+        console.warn(`${provider} sync: rate limited, retrying later`)
         break
       }
       if (!res.ok) {
-        console.warn(`GitLab sync: ${project} returned ${res.status}`)
+        console.warn(`${provider} sync: ${name} returned ${res.status}`)
         continue
       }
-      const mrs: unknown = await res.json().catch(() => null)
+      const body: unknown = await res.json().catch(() => null)
+      // GitLab answers a list of MRs, GitHub one PR
+      const items = gitlab ? body : body && typeof body === 'object' ? [body] : null
       // e.g. an SSO or proxy page answering 200
-      if (!Array.isArray(mrs)) {
-        console.warn(`GitLab sync: ${project} returned an unexpected response`)
+      if (!Array.isArray(items)) {
+        console.warn(`${provider} sync: ${name} returned an unexpected response`)
         continue
       }
       for (const { task, link, iid } of links) {
-        const mr = mrs.find((m) => m?.iid === iid)
-        const status = mr && typeof mr.state === 'string' ? mapMrState(mr) : undefined
+        const item = items.find((m) => m?.[gitlab ? 'iid' : 'number'] === iid)
+        const map = gitlab ? mapMrState : mapPrState
+        const status = item && typeof item.state === 'string' ? map(item) : undefined
         if (status === undefined || status === (link.status ?? null)) continue
         try {
           await repo.setTaskUrlStatus(task.id, link.id, status)
@@ -144,21 +179,21 @@ export async function syncGitlabStatuses(repo: TaskRepository): Promise<LinkStat
         } catch (err) {
           // The task was deleted (e.g. in another tab) while the sync ran
           console.warn(
-            'GitLab sync: could not save a status:',
+            `${provider} sync: could not save a status:`,
             err instanceof Error ? err.message : err,
           )
         }
       }
     }
   } catch (err) {
-    // Offline, off VPN, timeout, a redirect or a bad GITLAB_URL
+    // Offline, off VPN, timeout, a redirect or a bad GITLAB_URL/GITHUB_URL
     pausedUntil = Date.now() + SYNC_INTERVAL_MS
-    console.warn('GitLab sync failed:', err instanceof Error ? err.message : err)
+    console.warn('Link status sync failed:', err instanceof Error ? err.message : err)
   }
   return changes
 }
 
-// Next.js runs a client's Server Actions one at a time, so a sync awaiting GitLab would hold up
+// Next.js runs a client's Server Actions one at a time, so a sync awaiting GitLab/GitHub would hold up
 // every edit behind it. Instead the sync runs in the background: each call starts one if none is
 // running, waits up to POLL_WAIT_MS for it, and returns the links changed by finished runs.
 // `running` tells the page to poll again.

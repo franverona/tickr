@@ -12,8 +12,10 @@ import {
   resetGitlabThrottle,
   syncGitlabStatuses,
 } from '../lib/gitlab'
+import { githubApiBase, mapPrState, parsePrUrl } from '../lib/github'
 
 const GL = 'https://gitlab.com'
+const GH = 'https://github.com'
 
 // One DB for the file: ensureSchema() only runs once per module
 const sqlite = new Database(':memory:')
@@ -65,6 +67,44 @@ describe('mapMrState', () => {
   })
 })
 
+describe('parsePrUrl', () => {
+  it('reads owner/repo and number', () => {
+    expect(parsePrUrl(`${GH}/acme/app/pull/12`, GH)).toEqual({ repo: 'acme/app', number: 12 })
+    expect(parsePrUrl(`${GH}/acme/my.app-2/pull/3/files?x=1`, GH)).toEqual({
+      repo: 'acme/my.app-2',
+      number: 3,
+    })
+  })
+
+  it('rejects other hosts, non-PR links and garbage', () => {
+    expect(parsePrUrl('https://evil.example/acme/app/pull/1', GH)).toBeNull()
+    expect(parsePrUrl('https://api.github.com/acme/app/pull/1', GH)).toBeNull()
+    expect(parsePrUrl(`${GL}/acme/app/-/merge_requests/1`, GH)).toBeNull()
+    expect(parsePrUrl(`${GH}/acme/app/issues/1`, GH)).toBeNull()
+    expect(parsePrUrl(`${GH}/acme/team/app/pull/1`, GH)).toBeNull()
+    expect(parsePrUrl(`${GH}/acme/a%2Fb/pull/1`, GH)).toBeNull()
+    expect(parsePrUrl('not a url', GH)).toBeNull()
+  })
+})
+
+describe('githubApiBase', () => {
+  it('uses api.github.com for github.com and /api/v3 for GitHub Enterprise', () => {
+    expect(githubApiBase(GH)).toBe('https://api.github.com')
+    expect(githubApiBase('https://ghe.example')).toBe('https://ghe.example/api/v3')
+  })
+})
+
+describe('mapPrState', () => {
+  it('maps GitHub states', () => {
+    expect(mapPrState({ state: 'open' })).toBeNull()
+    expect(mapPrState({ state: 'open', draft: true })).toBe('draft')
+    expect(mapPrState({ state: 'closed', merged: true })).toBe('merged')
+    expect(mapPrState({ state: 'closed', merged_at: '2026-01-01T00:00:00Z' })).toBe('merged')
+    expect(mapPrState({ state: 'closed', merged: false, merged_at: null })).toBe('closed')
+    expect(mapPrState({ state: 'weird' })).toBeUndefined()
+  })
+})
+
 describe('syncGitlabStatuses', () => {
   const fetchMock = vi.fn()
 
@@ -74,6 +114,8 @@ describe('syncGitlabStatuses', () => {
     resetGitlabThrottle()
     vi.stubEnv('GITLAB_TOKEN', 'tok')
     vi.stubEnv('GITLAB_URL', '')
+    vi.stubEnv('GITHUB_TOKEN', '')
+    vi.stubEnv('GITHUB_URL', '')
     vi.stubGlobal('fetch', fetchMock)
     vi.spyOn(console, 'warn').mockImplementation(() => {})
   })
@@ -258,6 +300,80 @@ describe('syncGitlabStatuses', () => {
       /^https:\/\/host\.example\/gitlab\/api\/v4\/projects\/acme%2Fapp\//,
     )
   })
+
+  it('syncs GitHub PRs with GITHUB_TOKEN alone, one request per PR', async () => {
+    vi.stubEnv('GITLAB_TOKEN', '')
+    vi.stubEnv('GITHUB_TOKEN', 'ghtok')
+    await taskWithLinks([
+      `${GH}/acme/app/pull/1`,
+      `${GH}/acme/app/pull/2`,
+      `${GL}/acme/app/-/merge_requests/3`,
+    ])
+    respond({ number: 1, state: 'open', draft: true })
+    respond({ number: 2, state: 'closed', merged: false })
+
+    expect((await syncGitlabStatuses(repo)).map((c) => c.status)).toEqual(['draft', 'closed'])
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(url).toBe('https://api.github.com/repos/acme/app/pulls/1')
+    expect(init.headers).toEqual({
+      Authorization: 'Bearer ghtok',
+      Accept: 'application/vnd.github+json',
+    })
+    expect(init.redirect).toBe('manual')
+  })
+
+  it('syncs a task with both an MR and a PR, each from its own provider and token', async () => {
+    vi.stubEnv('GITHUB_TOKEN', 'ghtok')
+    await taskWithLinks([`${GH}/acme/app/pull/5`, `${GL}/acme/app/-/merge_requests/7`])
+    fetchMock.mockImplementation(async (url: string) =>
+      url.startsWith('https://api.github.com/')
+        ? new Response(JSON.stringify({ number: 5, state: 'closed', merged: true }))
+        : new Response(JSON.stringify([{ iid: 7, state: 'opened', draft: true }])),
+    )
+
+    await syncGitlabStatuses(repo)
+
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    for (const [url, init] of fetchMock.mock.calls) {
+      if (url.startsWith(`${GL}/api/v4/`)) expect(init.headers).toEqual({ 'PRIVATE-TOKEN': 'tok' })
+      else expect(init.headers.Authorization).toBe('Bearer ghtok')
+    }
+    const [saved] = await repo.getTasks()
+    expect(saved.urls.map((u) => u.status)).toEqual(['merged', 'draft'])
+  })
+
+  it('sends the GitHub token only to the configured API, GitHub Enterprise included', async () => {
+    vi.stubEnv('GITLAB_TOKEN', '')
+    vi.stubEnv('GITHUB_TOKEN', 'ghtok')
+    vi.stubEnv('GITHUB_URL', 'https://ghe.example/')
+    await taskWithLinks([
+      'https://ghe.example/acme/app/pull/1',
+      `${GH}/acme/app/pull/2`,
+      'https://evil.example/acme/app/pull/3',
+    ])
+    respond({ number: 1, state: 'closed', merged: true })
+    await syncGitlabStatuses(repo)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(fetchMock.mock.calls[0][0]).toBe('https://ghe.example/api/v3/repos/acme/app/pulls/1')
+  })
+
+  it('pauses on a GitHub 403 rate limit', async () => {
+    vi.stubEnv('GITLAB_TOKEN', '')
+    vi.stubEnv('GITHUB_TOKEN', 'ghtok')
+    await taskWithLinks([`${GH}/acme/app/pull/1`, `${GH}/acme/app/pull/2`])
+    respond({ message: 'API rate limit exceeded' }, 403, { 'X-RateLimit-Remaining': '0' })
+    expect(await syncGitlabStatuses(repo)).toEqual([])
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('skips a GitHub response for another PR', async () => {
+    vi.stubEnv('GITLAB_TOKEN', '')
+    vi.stubEnv('GITHUB_TOKEN', 'ghtok')
+    await taskWithLinks([`${GH}/acme/app/pull/1`])
+    respond({ message: 'Sign in' })
+    expect(await syncGitlabStatuses(repo)).toEqual([])
+  })
 })
 
 describe('pollGitlabSync', () => {
@@ -266,6 +382,7 @@ describe('pollGitlabSync', () => {
     resetGitlabThrottle()
     vi.stubEnv('GITLAB_TOKEN', 'tok')
     vi.stubEnv('GITLAB_URL', '')
+    vi.stubEnv('GITHUB_TOKEN', '')
   })
 
   afterEach(() => {
