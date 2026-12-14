@@ -22,7 +22,7 @@ Next.js 16, TypeScript, Tailwind CSS v4, and SQLite (default), Postgres, MySQL o
 - Tag filters with task counts; selecting several tags shows only tasks that have all of them. A "Due today / overdue" chip narrows Active to what's due
 - Active tasks sorted manually or by due date (undated last)
 - Context menu to duplicate a task, copy it as Markdown or set a quick due date (also in bulk); Undo in the toast after completing or archiving
-- Markdown descriptions with clickable checklists (progress shown on cards), rich paste, CSV-to-table, and `:emoji`, `@mention` and `/snippet` autocomplete
+- Markdown descriptions with clickable checklists (progress shown on cards), rich paste, CSV-to-table, and `:emoji`, `@mention` and `/snippet` autocomplete; mentioned tasks show as preview cards (state, tags, due date)
 - Attachments: images and videos inline and resizable, images downloadable from a hover button; PDF, text, Markdown, CSV, JSON and ZIP as links (up to 100 MB)
 - Due dates with overdue/today/soon badges and a daily browser notification
 - Links per task; Jira, GitLab MR and GitHub PR links show as card badges. Each MR/PR link has a review status (draft, in review, merged, closed): click its icon in the task panel to change it, or set `GITLAB_TOKEN` to sync GitLab MRs automatically (see `.env.example`)

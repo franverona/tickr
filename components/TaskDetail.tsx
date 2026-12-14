@@ -30,6 +30,7 @@ import { getDueStatus } from '@/lib/dates'
 import { isReviewLink } from '@/lib/standup'
 import { suggestLabel } from '@/lib/suggestLabel'
 import DocIcon from './DocIcon'
+import TaskMention from './TaskMention'
 import CloseIcon from './CloseIcon'
 import HistoryTimeline from './HistoryTimeline'
 
@@ -1715,7 +1716,7 @@ export default function TaskDetail({
                         rehypePlugins={[sanitizeMarkdown]}
                         components={{
                           table: ScrollableTable,
-                          a: MarkdownLink,
+                          a: (props) => <TaskMention {...props} tasks={allTasks} tags={tags} />,
                           img: DownloadableImg,
                           input: ({ node, ...props }) => {
                             if (props.type !== 'checkbox') return <input {...props} />
