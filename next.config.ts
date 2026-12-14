@@ -2,9 +2,11 @@ import type { NextConfig } from 'next'
 
 const nextConfig: NextConfig = {
   serverExternalPackages: ['better-sqlite3'],
-  // Don't let `next dev` generate AGENTS.md; CLAUDE.md carries the Next.js guidance
+  // Don't let `next dev` generate AGENTS.md; CLAUDE.md carries the Next.js guidance.
+  // Both are needed: each writes its own block to the file.
   agentRules: false,
   experimental: {
+    agentUpgrade: false,
     serverActions: {
       // Default is 1mb: too small for a whole-backup importTasks call or a long
       // description. Images go through /api/upload, so this is only text.
