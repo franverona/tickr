@@ -27,7 +27,7 @@ const {
   updateTasks,
   deleteTasks,
   createTask,
-  syncGitlabStatuses,
+  syncLinkStatuses,
 } = vi.hoisted(() => ({
   getTasks: vi.fn(),
   getTags: vi.fn(),
@@ -37,10 +37,10 @@ const {
   updateTasks: vi.fn(),
   deleteTasks: vi.fn(),
   createTask: vi.fn(),
-  syncGitlabStatuses: vi.fn(),
+  syncLinkStatuses: vi.fn(),
 }))
 vi.mock('@/app/actions', () => ({
-  syncGitlabStatuses,
+  syncLinkStatuses,
   getTasks,
   getTags,
   reorderTasks,
@@ -75,7 +75,7 @@ const TAG_BACKEND: Tag = { id: 'backend', label: 'Backend', color: 'bg-blue-600 
 async function renderReady(tasks: Task[], tags: Tag[] = []) {
   getTasks.mockResolvedValue(tasks)
   getTags.mockResolvedValue(tags)
-  syncGitlabStatuses.mockResolvedValue({ changes: [], running: false })
+  syncLinkStatuses.mockResolvedValue({ changes: [], running: false })
   const utils = render(<Page />)
   await waitFor(() => expect(getTasks).toHaveBeenCalled())
   return utils
@@ -93,7 +93,7 @@ afterEach(() => {
   updateTasks.mockReset()
   deleteTasks.mockReset()
   createTask.mockReset()
-  syncGitlabStatuses.mockReset()
+  syncLinkStatuses.mockReset()
 })
 
 describe('initial load', () => {
@@ -827,7 +827,7 @@ describe('GitLab MR sync', () => {
     const task = makeTask({ urls: [mr] })
     getTasks.mockResolvedValue([task])
     getTags.mockResolvedValue([])
-    syncGitlabStatuses.mockResolvedValue({
+    syncLinkStatuses.mockResolvedValue({
       changes: [{ taskId: task.id, urlId: 'u1', status: 'draft' }],
       running: false,
     })
@@ -838,24 +838,24 @@ describe('GitLab MR sync', () => {
   it('keeps tasks as loaded when the sync fails', async () => {
     getTasks.mockResolvedValue([makeTask({ urls: [mr] })])
     getTags.mockResolvedValue([])
-    syncGitlabStatuses.mockRejectedValue(new Error('offline'))
+    syncLinkStatuses.mockRejectedValue(new Error('offline'))
     render(<Page />)
     expect(await screen.findByLabelText(/\(In review\)/)).toBeInTheDocument()
-    await waitFor(() => expect(syncGitlabStatuses).toHaveBeenCalled())
+    await waitFor(() => expect(syncLinkStatuses).toHaveBeenCalled())
   })
 
   it('syncs again when a task is opened', async () => {
     await renderReady([makeTask({ title: 'MR task', urls: [mr] })])
-    await waitFor(() => expect(syncGitlabStatuses).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(syncLinkStatuses).toHaveBeenCalledTimes(1))
     fireEvent.click(screen.getByText('MR task'))
-    await waitFor(() => expect(syncGitlabStatuses).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(syncLinkStatuses).toHaveBeenCalledTimes(2))
   })
 
   it('polls again while the server sync is running', async () => {
     const task = makeTask({ urls: [mr] })
     getTasks.mockResolvedValue([task])
     getTags.mockResolvedValue([])
-    syncGitlabStatuses.mockResolvedValueOnce({ changes: [], running: true }).mockResolvedValue({
+    syncLinkStatuses.mockResolvedValueOnce({ changes: [], running: true }).mockResolvedValue({
       changes: [{ taskId: task.id, urlId: 'u1', status: 'merged' }],
       running: false,
     })

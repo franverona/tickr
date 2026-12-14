@@ -5,17 +5,17 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import Page from '../app/page'
 import type { Tag, Task } from '../lib/types'
 
-const { getTasks, getTags, createTask, syncGitlabStatuses } = vi.hoisted(() => ({
+const { getTasks, getTags, createTask, syncLinkStatuses } = vi.hoisted(() => ({
   getTasks: vi.fn(),
   getTags: vi.fn(),
   createTask: vi.fn(),
-  syncGitlabStatuses: vi.fn(),
+  syncLinkStatuses: vi.fn(),
 }))
 vi.mock('@/app/actions', () => ({
   getTasks,
   getTags,
   createTask,
-  syncGitlabStatuses,
+  syncLinkStatuses,
 }))
 
 function makeTask(overrides: Partial<Task> = {}): Task {
@@ -43,7 +43,7 @@ const TAGS: Tag[] = [
 ]
 
 beforeEach(() => {
-  syncGitlabStatuses.mockResolvedValue({ changes: [], running: false })
+  syncLinkStatuses.mockResolvedValue({ changes: [], running: false })
 })
 
 afterEach(() => {

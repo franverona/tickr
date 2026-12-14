@@ -11,7 +11,7 @@ import {
   deleteTask,
   updateTasks,
   deleteTasks,
-  syncGitlabStatuses,
+  syncLinkStatuses,
 } from '@/app/actions'
 import TaskCard from '@/components/TaskCard'
 import TaskDetail from '@/components/TaskDetail'
@@ -471,10 +471,11 @@ export default function Page() {
 
   const selectedTask = tasks.find((t) => t.id === selectedTaskId) ?? null
 
-  // MR statuses from GitLab: on load, tab focus, opening a task and changing its links. The server
-  // checks each link at most every 5 min, so extra triggers are cheap, and syncs in the background,
-  // so this polls while a sync runs. After the first load, so the result isn't merged into an empty
-  // list. Only the changed statuses are patched in, so a late result can't undo newer edits
+  // MR/PR statuses from GitLab/GitHub: on load, tab focus, opening a task and changing its links.
+  // The server checks each link at most every 5 min, so extra triggers are cheap, and syncs in the
+  // background, so this polls while a sync runs. After the first load, so the result isn't merged
+  // into an empty list. Only the changed statuses are patched in, so a late result can't undo newer
+  // edits
   const selectedLinks = selectedTask?.urls.map((u) => u.url).join('\n')
   useEffect(() => {
     if (isLoading) return
@@ -482,7 +483,7 @@ export default function Page() {
     function sync() {
       if (document.visibilityState !== 'visible') return
       clearTimeout(timer)
-      syncGitlabStatuses()
+      syncLinkStatuses()
         .then(({ changes, running }) => {
           if (running) timer = setTimeout(sync, 2000)
           if (changes.length === 0) return

@@ -3,7 +3,7 @@
 import { getRepository } from '@/lib/db'
 import { autoArchiveCutoff, autoArchiveWeeks } from '@/lib/auto-archive'
 import { TagNameError } from '@/lib/db/slug'
-import { markGitlabLinksChanged, pollGitlabSync, type LinkStatusChange } from '@/lib/gitlab'
+import { markLinksChanged, pollLinkSync, type LinkStatusChange } from '@/lib/link-sync'
 import { isLinkStatus, type LinkStatus, type Tag, type Task } from '@/lib/types'
 import type { ImportedTag, ImportedTask } from '@/lib/import'
 
@@ -56,7 +56,7 @@ export async function createTask(data: {
   urls?: { url: string; label: string }[]
 }): Promise<Task> {
   const task = await getRepository().createTask(data)
-  if (data.urls?.length) markGitlabLinksChanged()
+  if (data.urls?.length) markLinksChanged()
   return task
 }
 
@@ -134,7 +134,7 @@ export async function addTaskUrl(
   data: { url: string; label: string },
 ): Promise<Task> {
   const task = await getRepository().addTaskUrl(taskId, data)
-  markGitlabLinksChanged()
+  markLinksChanged()
   return task
 }
 
@@ -148,7 +148,7 @@ export async function updateTaskUrl(
   data: { url: string; label: string },
 ): Promise<Task> {
   const task = await getRepository().updateTaskUrl(taskId, urlId, data)
-  markGitlabLinksChanged()
+  markLinksChanged()
   return task
 }
 
@@ -164,11 +164,11 @@ export async function setTaskUrlStatus(
 
 // Throttled and run in the background on the server, and never throws, so the page can call it
 // freely; `running` means call again to collect the rest
-export async function syncGitlabStatuses(): Promise<{
+export async function syncLinkStatuses(): Promise<{
   changes: LinkStatusChange[]
   running: boolean
 }> {
-  return pollGitlabSync(getRepository())
+  return pollLinkSync(getRepository())
 }
 
 export async function importTasks(

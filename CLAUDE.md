@@ -22,7 +22,7 @@ Read `node_modules/next/dist/docs/` before writing Next.js code; APIs differ fro
 - **SQLite migrations** live in `lib/db/sqlite/migrate.ts`: `ADD COLUMN` in try/catch, existence checks for anything not safely retryable. Postgres/MySQL create the final schema directly.
 - **MySQL**: id/FK columns are `varchar(255)` + `utf8mb4_bin` (indexable, accent-sensitive slugs); `description` is `mediumtext`.
 - **Firestore**: `createTask` needs a composite index (the emulator doesn't enforce it). Batches go through `chunk()` (500 ops / 10 MiB).
-- **GitLab sync** (`lib/gitlab.ts`) sends `GITLAB_TOKEN` only to `GITLAB_URL`'s origin and path (`parseMrUrl`), with `redirect: 'manual'` so a redirect can't carry the token elsewhere. It runs in the background on the server; the page polls `syncGitlabStatuses` while `running` is true.
+- **Link status sync** (`lib/link-sync/`) syncs MR/PR statuses: the engine (`index.ts`) owns throttling, per-provider pauses and `redirect: 'manual'` (so a redirect can't carry a token elsewhere); each provider (`gitlab.ts`, `github.ts`) implements `LinkProvider` and must only `match` links on its own `*_URL` origin and path, since its token goes to the URLs it builds. New host: add a provider to `PROVIDERS`. It runs in the background on the server; the page polls `syncLinkStatuses` while `running` is true.
 - **Export/import is backend-agnostic**: ids are regenerated on import, tags are re-linked by lowercased label, and `#old-id` mentions are rewritten (`lib/db/mentions.ts`). Keep `__tests__/cross-backend-import-export.test.ts` passing.
 
 ## Testing
