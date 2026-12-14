@@ -1,4 +1,7 @@
+import { createElement } from 'react'
 import { localDateKey } from './dates'
+import { sanitizeMarkdown } from './markdown-sanitize'
+import { taskToMarkdown } from './standup'
 import type { Tag, Task } from './types'
 
 export function exportToJSON(tasks: Task[], tags: Tag[]): string {
@@ -176,4 +179,54 @@ export async function exportToZip(
 
   downloadBlob(blob, `tickr-tasks-${localDateKey()}.zip`)
   return skipped
+}
+
+function escapeHtml(s: string): string {
+  return s.replace(
+    /[&<>"]/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!,
+  )
+}
+
+const HTML_STYLE = `body{font:16px/1.6 system-ui,sans-serif;max-width:50rem;margin:2rem auto;padding:0 1rem;color:#1f2328}
+img,video{max-width:100%}pre,code{background:#f6f8fa;border-radius:4px}pre{padding:1rem;overflow:auto}
+table{border-collapse:collapse}td,th{border:1px solid #d0d7de;padding:4px 8px}.anchor{display:none}`
+
+/** Downloads one task or doc as a standalone .md or .html file */
+export async function downloadTask(task: Task, tags: Tag[], format: 'md' | 'html'): Promise<void> {
+  // Absolute, so images still load from the app when the file is opened elsewhere
+  const description = task.description.replace(
+    LOCAL_UPLOAD_RE,
+    `${window.location.origin}/uploads/$1`,
+  )
+  const markdown = taskToMarkdown({ ...task, description }, tags)
+  const filename = `${task.title.replace(/[\\/:*?"<>|\s]+/g, '-').replace(/^-+|-+$/g, '') || 'task'}.${format}`
+  if (format === 'md') {
+    downloadBlob(new Blob([markdown], { type: 'text/markdown' }), filename)
+    return
+  }
+  // Same renderer and sanitizer as the in-app preview, loaded only when needed
+  const [{ renderToStaticMarkup }, { default: MarkdownPreview }, { remarkOutlineList }] =
+    await Promise.all([
+      import('react-dom/server'),
+      import('@uiw/react-markdown-preview'),
+      import('../components/MdEditor'),
+    ])
+  // The preview parses raw HTML, so a title like "Fix <input>" would vanish
+  const source = taskToMarkdown(
+    { ...task, title: task.title.replace(/</g, '&lt;'), description },
+    tags,
+  )
+  const body = renderToStaticMarkup(
+    createElement(MarkdownPreview, {
+      source,
+      skipHtml: false,
+      remarkPlugins: [remarkOutlineList],
+      rehypePlugins: [sanitizeMarkdown],
+    }),
+  )
+  const html = `<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>${escapeHtml(task.title)}</title><style>${HTML_STYLE}</style></head>
+<body>${body}</body></html>`
+  downloadBlob(new Blob([html], { type: 'text/html' }), filename)
 }

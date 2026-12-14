@@ -25,7 +25,7 @@ import CommandPalette from '@/components/CommandPalette'
 import Logo from '@/components/Logo'
 import DocIcon from '@/components/DocIcon'
 import CloseIcon from '@/components/CloseIcon'
-import { exportToZip } from '@/lib/export'
+import { downloadTask, exportToZip } from '@/lib/export'
 import {
   doneSummary,
   getDueStatus,
@@ -786,6 +786,17 @@ export default function Page() {
       showToast('Copied as Markdown', 'success')
     } catch {
       showToast('Failed to copy', 'error')
+    }
+  }
+
+  async function handleContextMenuDownload(format: 'md' | 'html') {
+    const task = tasks.find((t) => t.id === contextMenu?.taskId)
+    setContextMenu(null)
+    if (!task) return
+    try {
+      await downloadTask(task, tags, format)
+    } catch {
+      showToast('Failed to download', 'error')
     }
   }
 
@@ -2013,6 +2024,7 @@ export default function Page() {
           onDelete={() => handleContextMenuAction('delete')}
           onDuplicate={handleContextMenuDuplicate}
           onCopyMarkdown={handleContextMenuCopyMarkdown}
+          onDownload={handleContextMenuDownload}
           onToggleDoc={handleContextMenuToggleDoc}
           onClose={() => setContextMenu(null)}
           onSetDueDate={handleContextMenuDueDate}
