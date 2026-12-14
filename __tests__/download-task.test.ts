@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { downloadTask } from '../lib/export'
+import { downloadTask, printTask } from '../lib/export'
 import type { Task } from '../lib/types'
 
 const task: Task = {
@@ -52,5 +52,26 @@ describe('downloadTask', () => {
     expect(text).toContain('Fix &lt;login&gt;: bug</h2>')
     expect(text).toContain('type="checkbox"')
     expect(text).not.toContain('<script>')
+  })
+
+  it('prints through a hidden iframe and restores the page title', async () => {
+    document.title = 'Tickr'
+    const appendChild = vi.spyOn(document.body, 'appendChild')
+    const print = vi.fn()
+    appendChild.mockImplementation(function (this: HTMLElement, node) {
+      const iframe = node as HTMLIFrameElement
+      HTMLElement.prototype.appendChild.call(this, iframe)
+      iframe.contentWindow!.print = print
+      iframe.onload!(new Event('load'))
+      return node
+    })
+    await printTask(task, [])
+    const iframe = document.querySelector('iframe')!
+    expect(iframe.srcdoc).toContain(`src="${window.location.origin}/uploads/a.png"`)
+    expect(print).toHaveBeenCalled()
+    expect(document.title).toBe(task.title)
+    iframe.contentWindow!.dispatchEvent(new Event('afterprint'))
+    expect(document.title).toBe('Tickr')
+    expect(document.querySelector('iframe')).toBeNull()
   })
 })

@@ -16,6 +16,7 @@ interface Props {
   onDuplicate: () => void
   onCopyMarkdown: () => void
   onDownload: (format: 'md' | 'html') => void
+  onPrint: () => void
   onToggleDoc: () => void
   onClose: () => void
   /** Quick due dates, shown for active tasks only (completed ones aren't due) */
@@ -35,6 +36,7 @@ export default function TaskContextMenu({
   onDuplicate,
   onCopyMarkdown,
   onDownload,
+  onPrint,
   onToggleDoc,
   onClose,
   onSetDueDate,
@@ -138,6 +140,9 @@ export default function TaskContextMenu({
         </button>
         <button role="menuitem" onClick={() => onDownload('html')} className={item}>
           Download as HTML
+        </button>
+        <button role="menuitem" onClick={onPrint} className={item}>
+          Print / Save as PDF
         </button>
         <button role="menuitem" onClick={onToggleDoc} className={item}>
           {tab === 'docs' ? 'Convert to task' : 'Convert to doc'}

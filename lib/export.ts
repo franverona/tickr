@@ -190,22 +190,18 @@ function escapeHtml(s: string): string {
 
 const HTML_STYLE = `body{font:16px/1.6 system-ui,sans-serif;max-width:50rem;margin:2rem auto;padding:0 1rem;color:#1f2328}
 img,video{max-width:100%}pre,code{background:#f6f8fa;border-radius:4px}pre{padding:1rem;overflow:auto}
+@media print{body{margin:0;max-width:none}pre{white-space:pre-wrap}img{break-inside:avoid}}
 table{border-collapse:collapse}td,th{border:1px solid #d0d7de;padding:4px 8px}.anchor{display:none}`
 
-/** Downloads one task or doc as a standalone .md or .html file */
-export async function downloadTask(task: Task, tags: Tag[], format: 'md' | 'html'): Promise<void> {
-  // Absolute, so images still load from the app when the file is opened elsewhere
-  const description = task.description.replace(
-    LOCAL_UPLOAD_RE,
-    `${window.location.origin}/uploads/$1`,
-  )
-  const markdown = taskToMarkdown({ ...task, description }, tags)
-  const filename = `${task.title.replace(/[\\/:*?"<>|\s]+/g, '-').replace(/^-+|-+$/g, '') || 'task'}.${format}`
-  if (format === 'md') {
-    downloadBlob(new Blob([markdown], { type: 'text/markdown' }), filename)
-    return
-  }
-  // Same renderer and sanitizer as the in-app preview, loaded only when needed
+// Absolute, so images still load from the app when the file is opened elsewhere
+function absoluteUploads(task: Task): Task {
+  const origin = window.location.origin
+  return { ...task, description: task.description.replace(LOCAL_UPLOAD_RE, `${origin}/uploads/$1`) }
+}
+
+/** One task or doc as a standalone HTML page, rendered like the in-app preview */
+async function taskToHtml(task: Task, tags: Tag[]): Promise<string> {
+  // Loaded only when needed
   const [{ renderToStaticMarkup }, { default: MarkdownPreview }, { remarkOutlineList }] =
     await Promise.all([
       import('react-dom/server'),
@@ -213,10 +209,7 @@ export async function downloadTask(task: Task, tags: Tag[], format: 'md' | 'html
       import('../components/MdEditor'),
     ])
   // The preview parses raw HTML, so a title like "Fix <input>" would vanish
-  const source = taskToMarkdown(
-    { ...task, title: task.title.replace(/</g, '&lt;'), description },
-    tags,
-  )
+  const source = taskToMarkdown({ ...task, title: task.title.replace(/</g, '&lt;') }, tags)
   const body = renderToStaticMarkup(
     createElement(MarkdownPreview, {
       source,
@@ -225,8 +218,42 @@ export async function downloadTask(task: Task, tags: Tag[], format: 'md' | 'html
       rehypePlugins: [sanitizeMarkdown],
     }),
   )
-  const html = `<!DOCTYPE html>
+  return `<!DOCTYPE html>
 <html><head><meta charset="utf-8"><title>${escapeHtml(task.title)}</title><style>${HTML_STYLE}</style></head>
 <body>${body}</body></html>`
-  downloadBlob(new Blob([html], { type: 'text/html' }), filename)
+}
+
+/** Downloads one task or doc as a standalone .md or .html file */
+export async function downloadTask(task: Task, tags: Tag[], format: 'md' | 'html'): Promise<void> {
+  const exported = absoluteUploads(task)
+  const filename = `${task.title.replace(/[\\/:*?"<>|\s]+/g, '-').replace(/^-+|-+$/g, '') || 'task'}.${format}`
+  const content =
+    format === 'md' ? taskToMarkdown(exported, tags) : await taskToHtml(exported, tags)
+  downloadBlob(
+    new Blob([content], { type: format === 'md' ? 'text/markdown' : 'text/html' }),
+    filename,
+  )
+}
+
+/** Opens the print dialog (and so Save as PDF) for one task or doc, images included */
+export async function printTask(task: Task, tags: Tag[]): Promise<void> {
+  const html = await taskToHtml(absoluteUploads(task), tags)
+  const iframe = document.createElement('iframe')
+  iframe.style.cssText = 'position:fixed;width:0;height:0;border:0'
+  iframe.srcdoc = html
+  // The load event waits for the images, so they're in the PDF
+  await new Promise<void>((resolve) => {
+    iframe.onload = () => resolve()
+    document.body.appendChild(iframe)
+  })
+  // Browsers name the PDF after the top page's title, not the iframe's
+  const title = document.title
+  document.title = task.title
+  const win = iframe.contentWindow!
+  win.addEventListener('afterprint', () => {
+    document.title = title
+    iframe.remove()
+  })
+  win.focus()
+  win.print()
 }
