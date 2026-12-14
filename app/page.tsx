@@ -25,7 +25,7 @@ import CommandPalette from '@/components/CommandPalette'
 import Logo from '@/components/Logo'
 import DocIcon from '@/components/DocIcon'
 import CloseIcon from '@/components/CloseIcon'
-import { downloadTask, exportToZip } from '@/lib/export'
+import { downloadTask, exportToZip, printTask } from '@/lib/export'
 import {
   doneSummary,
   getDueStatus,
@@ -797,6 +797,17 @@ export default function Page() {
       await downloadTask(task, tags, format)
     } catch {
       showToast('Failed to download', 'error')
+    }
+  }
+
+  async function handleContextMenuPrint() {
+    const task = tasks.find((t) => t.id === contextMenu?.taskId)
+    setContextMenu(null)
+    if (!task) return
+    try {
+      await printTask(task, tags)
+    } catch {
+      showToast('Failed to print', 'error')
     }
   }
 
@@ -2025,6 +2036,7 @@ export default function Page() {
           onDuplicate={handleContextMenuDuplicate}
           onCopyMarkdown={handleContextMenuCopyMarkdown}
           onDownload={handleContextMenuDownload}
+          onPrint={handleContextMenuPrint}
           onToggleDoc={handleContextMenuToggleDoc}
           onClose={() => setContextMenu(null)}
           onSetDueDate={handleContextMenuDueDate}

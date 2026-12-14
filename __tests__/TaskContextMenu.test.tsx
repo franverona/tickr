@@ -15,6 +15,7 @@ function renderMenu(overrides: Partial<Parameters<typeof TaskContextMenu>[0]> = 
     onDuplicate: vi.fn(),
     onCopyMarkdown: vi.fn(),
     onDownload: vi.fn(),
+    onPrint: vi.fn(),
     onToggleDoc: vi.fn(),
     onClose: vi.fn(),
   }
