@@ -161,7 +161,7 @@ export default function Page() {
   const cardRefs = useRef(new Map<string, HTMLButtonElement>())
 
   useEffect(() => {
-    Promise.all([getTasks(), getTags()])
+    Promise.all([getTasks({ autoArchive: true }), getTags()])
       .then(([t, g]) => {
         setTasks(t)
         setTags(g)

@@ -25,6 +25,8 @@ export class PostgresTaskRepository implements TaskRepository {
   createTask: TaskRepository['createTask'] = (...args) => this.inner.createTask(...args)
   updateTask: TaskRepository['updateTask'] = (...args) => this.inner.updateTask(...args)
   reorderTasks: TaskRepository['reorderTasks'] = (...args) => this.inner.reorderTasks(...args)
+  archiveCompletedBefore: TaskRepository['archiveCompletedBefore'] = (...args) =>
+    this.inner.archiveCompletedBefore(...args)
   deleteTask: TaskRepository['deleteTask'] = (...args) => this.inner.deleteTask(...args)
 
   addTaskUrl: TaskRepository['addTaskUrl'] = (...args) => this.inner.addTaskUrl(...args)

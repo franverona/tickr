@@ -1,6 +1,7 @@
 'use server'
 
 import { getRepository } from '@/lib/db'
+import { autoArchiveCutoff, autoArchiveWeeks } from '@/lib/auto-archive'
 import { TagNameError } from '@/lib/db/slug'
 import { markGitlabLinksChanged, pollGitlabSync, type LinkStatusChange } from '@/lib/gitlab'
 import { isLinkStatus, type LinkStatus, type Tag, type Task } from '@/lib/types'
@@ -38,8 +39,12 @@ export async function deleteTag(id: string): Promise<void> {
   return getRepository().deleteTag(id)
 }
 
-export async function getTasks(): Promise<Task[]> {
-  return getRepository().getTasks()
+// Only the initial page load auto-archives; exports read tasks as they are
+export async function getTasks(options?: { autoArchive?: boolean }): Promise<Task[]> {
+  const repo = getRepository()
+  const cutoff = options?.autoArchive ? autoArchiveCutoff(new Date(), autoArchiveWeeks()) : null
+  if (cutoff) await repo.archiveCompletedBefore(cutoff)
+  return repo.getTasks()
 }
 
 export async function createTask(data: {

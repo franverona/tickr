@@ -473,3 +473,69 @@ describe('duplicate tags', () => {
     expect(tasks[0].tags).toEqual(['bug'])
   })
 })
+
+describe('getTasks auto-archive', () => {
+  const NOW = new Date('2026-12-14T12:00:00.000Z')
+  const CUTOFF = '2026-11-16T12:00:00.000Z'
+  const OLD = '2026-11-16T11:59:59.999Z'
+
+  function seedTask(
+    id: string,
+    f: { completedAt: string | null; archived?: 0 | 1; isDoc?: 0 | 1 },
+  ) {
+    getTestDb()
+      .prepare(
+        `INSERT INTO tasks (id, title, description, completed, archived, is_doc, created_at,
+          updated_at, completed_at, archived_at) VALUES (?, ?, '', ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        id,
+        id,
+        1,
+        f.archived ?? 0,
+        f.isDoc ?? 0,
+        OLD,
+        OLD,
+        f.completedAt,
+        f.archived ? OLD : null,
+      )
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(NOW)
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllEnvs()
+  })
+
+  it('archives Done tasks completed more than N weeks ago, in the same result', async () => {
+    seedTask('old', { completedAt: OLD })
+    seedTask('boundary', { completedAt: CUTOFF })
+    seedTask('undated', { completedAt: null })
+    seedTask('archived', { completedAt: OLD, archived: 1 })
+    seedTask('doc', { completedAt: OLD, isDoc: 1 })
+
+    const byId = Object.fromEntries((await getTasks({ autoArchive: true })).map((t) => [t.id, t]))
+    expect(byId.old).toMatchObject({ archived: true, archivedAt: NOW.toISOString() })
+    expect(byId.boundary.archived).toBe(false)
+    expect(byId.undated.archived).toBe(false)
+    expect(byId.archived.archivedAt).toBe(OLD)
+    expect(byId.doc.archived).toBe(false)
+  })
+
+  it('leaves tasks alone without the option or when AUTO_ARCHIVE_WEEKS=0', async () => {
+    seedTask('old', { completedAt: OLD })
+    expect((await getTasks())[0].archived).toBe(false)
+    vi.stubEnv('AUTO_ARCHIVE_WEEKS', '0')
+    expect((await getTasks({ autoArchive: true }))[0].archived).toBe(false)
+  })
+
+  it('reads the number of weeks from AUTO_ARCHIVE_WEEKS', async () => {
+    seedTask('old', { completedAt: '2026-12-01T00:00:00.000Z' })
+    vi.stubEnv('AUTO_ARCHIVE_WEEKS', '1')
+    expect((await getTasks({ autoArchive: true }))[0].archived).toBe(true)
+  })
+})

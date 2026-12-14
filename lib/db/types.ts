@@ -77,6 +77,8 @@ export interface TaskRepository {
     }>,
   ): Promise<Task>
   reorderTasks(orderedIds: string[]): Promise<void>
+  // Done tasks (not docs) whose completedAt is strictly before `cutoff`
+  archiveCompletedBefore(cutoff: string): Promise<void>
   deleteTask(id: string): Promise<void>
 
   addTaskUrl(taskId: string, data: { url: string; label: string }): Promise<Task>

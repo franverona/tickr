@@ -359,6 +359,19 @@ export function createSqlTaskRepository<Bool>(
       `.execute(db)
     },
 
+    async archiveCompletedBefore(cutoff: string): Promise<void> {
+      const db = await ready()
+      const now = new Date().toISOString()
+      await db
+        .updateTable('tasks')
+        .set({ archived: boolIn(true), archived_at: now, updated_at: now } as never)
+        .where('completed', '=', boolIn(true) as never)
+        .where('archived', '=', boolIn(false) as never)
+        .where('is_doc', '=', boolIn(false) as never)
+        .where('completed_at', '<', cutoff)
+        .execute()
+    },
+
     async deleteTask(id: string): Promise<void> {
       const db = await ready()
       await db.deleteFrom('tasks').where('id', '=', id).execute()
