@@ -11,7 +11,7 @@ import {
   deleteTask,
   updateTasks,
   deleteTasks,
-  syncGitlabStatuses,
+  syncLinkStatuses,
 } from '@/app/actions'
 import TaskCard from '@/components/TaskCard'
 import TaskDetail from '@/components/TaskDetail'
@@ -483,7 +483,7 @@ export default function Page() {
     function sync() {
       if (document.visibilityState !== 'visible') return
       clearTimeout(timer)
-      syncGitlabStatuses()
+      syncLinkStatuses()
         .then(({ changes, running }) => {
           if (running) timer = setTimeout(sync, 2000)
           if (changes.length === 0) return

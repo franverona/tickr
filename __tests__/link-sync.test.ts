@@ -4,15 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DbSchema } from '../lib/db/types'
 import { ensureSchema } from '../lib/db/sqlite/migrate'
 import { SqliteTaskRepository } from '../lib/db/sqlite/repository'
-import {
-  markGitlabLinksChanged,
-  mapMrState,
-  parseMrUrl,
-  pollGitlabSync,
-  resetGitlabThrottle,
-  syncGitlabStatuses,
-} from '../lib/gitlab'
-import { githubApiBase, mapPrState, parsePrUrl } from '../lib/github'
+import { markLinksChanged, pollLinkSync, resetLinkSync, runLinkSync } from '../lib/link-sync'
 
 const GL = 'https://gitlab.com'
 const GH = 'https://github.com'
@@ -22,96 +14,13 @@ const sqlite = new Database(':memory:')
 const kysely = new Kysely<DbSchema>({ dialect: new SqliteDialect({ database: sqlite }) })
 const repo = new SqliteTaskRepository(kysely)
 
-describe('parseMrUrl', () => {
-  it('reads project path and iid, subgroups included', () => {
-    expect(parseMrUrl(`${GL}/acme/app/-/merge_requests/12`, GL)).toEqual({
-      project: 'acme/app',
-      iid: 12,
-    })
-    expect(parseMrUrl(`${GL}/acme/team/app/-/merge_requests/3/diffs?x=1`, GL)).toEqual({
-      project: 'acme/team/app',
-      iid: 3,
-    })
-    expect(parseMrUrl(`${GL}/acme/app/merge_requests/4`, GL)).toEqual({
-      project: 'acme/app',
-      iid: 4,
-    })
-  })
-
-  it('rejects other hosts, non-MR links and garbage', () => {
-    expect(parseMrUrl('https://evil.example/acme/app/-/merge_requests/1', GL)).toBeNull()
-    expect(parseMrUrl('https://github.com/acme/app/pull/1', GL)).toBeNull()
-    expect(parseMrUrl(`${GL}/acme/app/-/issues/1`, GL)).toBeNull()
-    expect(parseMrUrl('not a url', GL)).toBeNull()
-    expect(parseMrUrl(`${GL}/acme/%zz/-/merge_requests/1`, GL)).toBeNull()
-  })
-
-  it('handles a GitLab installed under a sub-path', () => {
-    const base = 'https://host.example/gitlab'
-    expect(parseMrUrl(`${base}/acme/app/-/merge_requests/5`, base)).toEqual({
-      project: 'acme/app',
-      iid: 5,
-    })
-    expect(parseMrUrl('https://host.example/acme/app/-/merge_requests/5', base)).toBeNull()
-    expect(parseMrUrl('https://host.example/gitlabx/acme/app/-/merge_requests/5', base)).toBeNull()
-  })
-})
-
-describe('mapMrState', () => {
-  it('maps GitLab states', () => {
-    expect(mapMrState({ state: 'opened' })).toBeNull()
-    expect(mapMrState({ state: 'opened', draft: true })).toBe('draft')
-    expect(mapMrState({ state: 'merged' })).toBe('merged')
-    expect(mapMrState({ state: 'closed' })).toBe('closed')
-    expect(mapMrState({ state: 'locked' })).toBeUndefined()
-  })
-})
-
-describe('parsePrUrl', () => {
-  it('reads owner/repo and number', () => {
-    expect(parsePrUrl(`${GH}/acme/app/pull/12`, GH)).toEqual({ repo: 'acme/app', number: 12 })
-    expect(parsePrUrl(`${GH}/acme/my.app-2/pull/3/files?x=1`, GH)).toEqual({
-      repo: 'acme/my.app-2',
-      number: 3,
-    })
-  })
-
-  it('rejects other hosts, non-PR links and garbage', () => {
-    expect(parsePrUrl('https://evil.example/acme/app/pull/1', GH)).toBeNull()
-    expect(parsePrUrl('https://api.github.com/acme/app/pull/1', GH)).toBeNull()
-    expect(parsePrUrl(`${GL}/acme/app/-/merge_requests/1`, GH)).toBeNull()
-    expect(parsePrUrl(`${GH}/acme/app/issues/1`, GH)).toBeNull()
-    expect(parsePrUrl(`${GH}/acme/team/app/pull/1`, GH)).toBeNull()
-    expect(parsePrUrl(`${GH}/acme/a%2Fb/pull/1`, GH)).toBeNull()
-    expect(parsePrUrl('not a url', GH)).toBeNull()
-  })
-})
-
-describe('githubApiBase', () => {
-  it('uses api.github.com for github.com and /api/v3 for GitHub Enterprise', () => {
-    expect(githubApiBase(GH)).toBe('https://api.github.com')
-    expect(githubApiBase('https://ghe.example')).toBe('https://ghe.example/api/v3')
-  })
-})
-
-describe('mapPrState', () => {
-  it('maps GitHub states', () => {
-    expect(mapPrState({ state: 'open' })).toBeNull()
-    expect(mapPrState({ state: 'open', draft: true })).toBe('draft')
-    expect(mapPrState({ state: 'closed', merged: true })).toBe('merged')
-    expect(mapPrState({ state: 'closed', merged_at: '2026-01-01T00:00:00Z' })).toBe('merged')
-    expect(mapPrState({ state: 'closed', merged: false, merged_at: null })).toBe('closed')
-    expect(mapPrState({ state: 'weird' })).toBeUndefined()
-  })
-})
-
-describe('syncGitlabStatuses', () => {
+describe('runLinkSync', () => {
   const fetchMock = vi.fn()
 
   beforeEach(async () => {
     await ensureSchema(kysely)
     sqlite.exec('DELETE FROM task_tags; DELETE FROM task_urls; DELETE FROM tasks;')
-    resetGitlabThrottle()
+    resetLinkSync()
     vi.stubEnv('GITLAB_TOKEN', 'tok')
     vi.stubEnv('GITLAB_URL', '')
     vi.stubEnv('GITHUB_TOKEN', '')
@@ -140,7 +49,7 @@ describe('syncGitlabStatuses', () => {
   it('does nothing without a token', async () => {
     vi.stubEnv('GITLAB_TOKEN', '')
     await taskWithLinks([`${GL}/acme/app/-/merge_requests/1`])
-    expect(await syncGitlabStatuses(repo)).toEqual([])
+    expect(await runLinkSync(repo)).toEqual([])
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
@@ -157,7 +66,7 @@ describe('syncGitlabStatuses', () => {
     ])
     respond([{ iid: 9, state: 'opened' }])
 
-    const changes = await syncGitlabStatuses(repo)
+    const changes = await runLinkSync(repo)
 
     expect(fetchMock).toHaveBeenCalledTimes(2)
     const [url, init] = fetchMock.mock.calls[0]
@@ -180,24 +89,24 @@ describe('syncGitlabStatuses', () => {
     const archived = await taskWithLinks([`${GL}/acme/app/-/merge_requests/3`])
     await repo.updateTask(archived.id, { archived: true })
 
-    expect(await syncGitlabStatuses(repo)).toEqual([])
+    expect(await runLinkSync(repo)).toEqual([])
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('checks each link at most once per interval, but new and edited links right away', async () => {
     const t = await taskWithLinks([`${GL}/acme/app/-/merge_requests/1`])
     respond([{ iid: 1, state: 'opened' }])
-    await syncGitlabStatuses(repo)
-    await syncGitlabStatuses(repo)
+    await runLinkSync(repo)
+    await runLinkSync(repo)
     expect(fetchMock).toHaveBeenCalledTimes(1)
 
     const withNew = await repo.addTaskUrl(t.id, {
       url: `${GL}/acme/app/-/merge_requests/2`,
       label: '',
     })
-    markGitlabLinksChanged()
+    markLinksChanged()
     respond([{ iid: 2, state: 'merged' }])
-    expect(await syncGitlabStatuses(repo)).toEqual([
+    expect(await runLinkSync(repo)).toEqual([
       { taskId: t.id, urlId: withNew.urls[1].id, status: 'merged' },
     ])
     expect(fetchMock).toHaveBeenCalledTimes(2)
@@ -207,47 +116,47 @@ describe('syncGitlabStatuses', () => {
       url: `${GL}/acme/app/-/merge_requests/3`,
       label: '',
     })
-    markGitlabLinksChanged()
+    markLinksChanged()
     respond([{ iid: 3, state: 'opened', draft: true }])
-    await syncGitlabStatuses(repo)
+    await runLinkSync(repo)
     expect(fetchMock.mock.calls[2][0]).toContain('iids%5B%5D=3')
   })
 
   it('skips loading tasks within the interval after a full scan', async () => {
     await taskWithLinks([`${GL}/acme/app/-/merge_requests/1`])
     respond([{ iid: 1, state: 'opened' }])
-    await syncGitlabStatuses(repo)
+    await runLinkSync(repo)
     const getTasks = vi.spyOn(repo, 'getTasks')
-    await syncGitlabStatuses(repo)
+    await runLinkSync(repo)
     expect(getTasks).not.toHaveBeenCalled()
   })
 
   it('runs concurrent calls without fetching the same links twice', async () => {
     await taskWithLinks([`${GL}/acme/app/-/merge_requests/1`])
     respond([{ iid: 1, state: 'opened' }])
-    await Promise.all([syncGitlabStatuses(repo), syncGitlabStatuses(repo)])
+    await Promise.all([runLinkSync(repo), runLinkSync(repo)])
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
   it('stops on 429 and keeps stored statuses', async () => {
     await taskWithLinks([`${GL}/acme/app/-/merge_requests/1`, `${GL}/acme/api/-/merge_requests/2`])
     respond({ message: 'rate limited' }, 429, { 'Retry-After': '60' })
-    expect(await syncGitlabStatuses(repo)).toEqual([])
+    expect(await runLinkSync(repo)).toEqual([])
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
   it('swallows network errors', async () => {
     await taskWithLinks([`${GL}/acme/app/-/merge_requests/1`])
     fetchMock.mockRejectedValueOnce(new TypeError('fetch failed'))
-    expect(await syncGitlabStatuses(repo)).toEqual([])
+    expect(await runLinkSync(repo)).toEqual([])
   })
 
   it('pauses after a network error instead of retrying on every call', async () => {
     const t = await taskWithLinks([`${GL}/acme/app/-/merge_requests/1`])
     fetchMock.mockRejectedValueOnce(new TypeError('fetch failed'))
-    await syncGitlabStatuses(repo)
+    await runLinkSync(repo)
     await repo.addTaskUrl(t.id, { url: `${GL}/acme/app/-/merge_requests/2`, label: '' })
-    await syncGitlabStatuses(repo)
+    await runLinkSync(repo)
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
@@ -257,14 +166,14 @@ describe('syncGitlabStatuses', () => {
       new Response(null, { status: 302, headers: { location: 'https://evil.example/' } }),
     )
     respond([{ iid: 2, state: 'merged' }])
-    expect((await syncGitlabStatuses(repo)).map((c) => c.status)).toEqual(['merged'])
+    expect((await runLinkSync(repo)).map((c) => c.status)).toEqual(['merged'])
   })
 
   it('skips a response that is not a list', async () => {
     await taskWithLinks([`${GL}/acme/app/-/merge_requests/1`, `${GL}/acme/api/-/merge_requests/2`])
     respond({ message: 'Sign in' })
     respond([{ iid: 2, state: 'merged' }])
-    expect((await syncGitlabStatuses(repo)).map((c) => c.status)).toEqual(['merged'])
+    expect((await runLinkSync(repo)).map((c) => c.status)).toEqual(['merged'])
   })
 
   it('splits more than 100 MRs of one project into several requests', async () => {
@@ -273,7 +182,7 @@ describe('syncGitlabStatuses', () => {
     )
     respond([{ iid: 1, state: 'merged' }])
     respond([{ iid: 101, state: 'merged' }])
-    expect(await syncGitlabStatuses(repo)).toHaveLength(2)
+    expect(await runLinkSync(repo)).toHaveLength(2)
     expect(fetchMock).toHaveBeenCalledTimes(2)
     expect(fetchMock.mock.calls[1][0]).toContain('iids%5B%5D=101')
   })
@@ -287,7 +196,7 @@ describe('syncGitlabStatuses', () => {
         JSON.stringify([{ iid: url.includes('acme%2Fapp') ? 1 : 2, state: 'merged' }]),
       )
     })
-    expect((await syncGitlabStatuses(repo)).map((c) => c.urlId)).toHaveLength(1)
+    expect((await runLinkSync(repo)).map((c) => c.urlId)).toHaveLength(1)
     expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 
@@ -295,7 +204,7 @@ describe('syncGitlabStatuses', () => {
     vi.stubEnv('GITLAB_URL', 'https://host.example/gitlab/')
     await taskWithLinks(['https://host.example/gitlab/acme/app/-/merge_requests/1'])
     respond([{ iid: 1, state: 'merged' }])
-    await syncGitlabStatuses(repo)
+    await runLinkSync(repo)
     expect(fetchMock.mock.calls[0][0]).toMatch(
       /^https:\/\/host\.example\/gitlab\/api\/v4\/projects\/acme%2Fapp\//,
     )
@@ -312,7 +221,7 @@ describe('syncGitlabStatuses', () => {
     respond({ number: 1, state: 'open', draft: true })
     respond({ number: 2, state: 'closed', merged: false })
 
-    expect((await syncGitlabStatuses(repo)).map((c) => c.status)).toEqual(['draft', 'closed'])
+    expect((await runLinkSync(repo)).map((c) => c.status)).toEqual(['draft', 'closed'])
     expect(fetchMock).toHaveBeenCalledTimes(2)
     const [url, init] = fetchMock.mock.calls[0]
     expect(url).toBe('https://api.github.com/repos/acme/app/pulls/1')
@@ -332,7 +241,7 @@ describe('syncGitlabStatuses', () => {
         : new Response(JSON.stringify([{ iid: 7, state: 'opened', draft: true }])),
     )
 
-    await syncGitlabStatuses(repo)
+    await runLinkSync(repo)
 
     expect(fetchMock).toHaveBeenCalledTimes(2)
     for (const [url, init] of fetchMock.mock.calls) {
@@ -353,7 +262,7 @@ describe('syncGitlabStatuses', () => {
       'https://evil.example/acme/app/pull/3',
     ])
     respond({ number: 1, state: 'closed', merged: true })
-    await syncGitlabStatuses(repo)
+    await runLinkSync(repo)
     expect(fetchMock).toHaveBeenCalledTimes(1)
     expect(fetchMock.mock.calls[0][0]).toBe('https://ghe.example/api/v3/repos/acme/app/pulls/1')
   })
@@ -363,8 +272,23 @@ describe('syncGitlabStatuses', () => {
     vi.stubEnv('GITHUB_TOKEN', 'ghtok')
     await taskWithLinks([`${GH}/acme/app/pull/1`, `${GH}/acme/app/pull/2`])
     respond({ message: 'API rate limit exceeded' }, 403, { 'X-RateLimit-Remaining': '0' })
-    expect(await syncGitlabStatuses(repo)).toEqual([])
+    expect(await runLinkSync(repo)).toEqual([])
     expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps syncing GitLab while GitHub is rate limited', async () => {
+    vi.stubEnv('GITHUB_TOKEN', 'ghtok')
+    const t = await taskWithLinks([`${GH}/acme/app/pull/1`, `${GH}/acme/app/pull/2`])
+    respond({ message: 'API rate limit exceeded' }, 403, { 'X-RateLimit-Remaining': '0' })
+    await runLinkSync(repo)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+
+    await repo.addTaskUrl(t.id, { url: `${GL}/acme/app/-/merge_requests/3`, label: '' })
+    markLinksChanged()
+    respond([{ iid: 3, state: 'merged' }])
+    expect((await runLinkSync(repo)).map((c) => c.status)).toEqual(['merged'])
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(fetchMock.mock.calls[1][0]).toContain('/api/v4/')
   })
 
   it('skips a GitHub response for another PR', async () => {
@@ -372,14 +296,14 @@ describe('syncGitlabStatuses', () => {
     vi.stubEnv('GITHUB_TOKEN', 'ghtok')
     await taskWithLinks([`${GH}/acme/app/pull/1`])
     respond({ message: 'Sign in' })
-    expect(await syncGitlabStatuses(repo)).toEqual([])
+    expect(await runLinkSync(repo)).toEqual([])
   })
 })
 
-describe('pollGitlabSync', () => {
+describe('pollLinkSync', () => {
   beforeEach(async () => {
     await ensureSchema(kysely)
-    resetGitlabThrottle()
+    resetLinkSync()
     vi.stubEnv('GITLAB_TOKEN', 'tok')
     vi.stubEnv('GITLAB_URL', '')
     vi.stubEnv('GITHUB_TOKEN', '')
@@ -403,12 +327,12 @@ describe('pollGitlabSync', () => {
       }),
     )
 
-    expect(await pollGitlabSync(repo)).toEqual({ changes: [], running: true })
+    expect(await pollLinkSync(repo)).toEqual({ changes: [], running: true })
     answer()
     await vi.waitFor(async () => {
-      const { changes } = await pollGitlabSync(repo)
+      const { changes } = await pollLinkSync(repo)
       expect(changes.map((c) => c.status)).toEqual(['merged'])
     })
-    expect(await pollGitlabSync(repo)).toEqual({ changes: [], running: false })
+    expect(await pollLinkSync(repo)).toEqual({ changes: [], running: false })
   })
 })
