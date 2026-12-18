@@ -33,8 +33,8 @@ importers:
         specifier: ^0.29.9
         version: 0.29.9
       mysql2:
-        specifier: ^3.26.3
-        version: 3.26.3(@types/node@22.20.8)
+        specifier: ^3.27.0
+        version: 3.27.0(@types/node@22.20.8)
       next:
         specifier: 16.5.2
         version: 16.5.2(@babel/core@7.29.7(supports-color@7.2.0))(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -2833,8 +2833,8 @@ packages:
   ms@2.1.3:
     resolution: {integrity: sha512-6FlzubTLZG3J2a/NVCAleEhjzq5oxgHyaCU9yYXvcLsvoVaHJq/s5xXI6/XXP6tz7R9xAOtHnSO/tXtF3WRTlA==}
 
-  mysql2@3.26.3:
-    resolution: {integrity: sha512-L1wnFCebKgf4fe65PQ9LWhfl5E0v71Sw6kyk0ig9yCTKT3kcWi0Bucpy6xt9xPYmIRUfWQGRCr3r4Uhd3eisUQ==}
+  mysql2@3.27.0:
+    resolution: {integrity: sha512-KpQtTHxL5zxnAgkxeTGxqD7IJozLIXleWLXw814ic07jY/+1N6r2CFjdvzdwGmN8hmKRbkFzWSPigEhpubliLw==}
     engines: {node: '>= 8.0'}
     peerDependencies:
       '@types/node': '>= 8'
@@ -6863,7 +6863,7 @@ snapshots:
 
   ms@2.1.3: {}
 
-  mysql2@3.26.3(@types/node@22.20.8):
+  mysql2@3.27.0(@types/node@22.20.8):
     dependencies:
       '@types/node': 22.20.8
       aws-ssl-profiles: 1.1.2
