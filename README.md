@@ -33,7 +33,7 @@ Next.js 16, TypeScript, Tailwind CSS v4, and SQLite (default), Postgres, MySQL o
 
 ## Getting started
 
-Requires Node 22.22.2+ and pnpm 11 (`corepack enable`).
+Requires Node 22.22.2+ and pnpm 12 (`corepack enable`).
 
 ```bash
 pnpm install
