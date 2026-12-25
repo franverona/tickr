@@ -37,7 +37,7 @@
     "@uiw/react-md-editor": "^4.2.7",
     "better-sqlite3": "^13.2.0",
     "jszip": "^3.10.2",
-    "kysely": "^0.29.9",
+    "kysely": "^0.29.10",
     "mysql2": "^3.27.0",
     "next": "16.5.2",
     "pg": "^8.23.1",
