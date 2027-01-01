@@ -199,8 +199,8 @@ importers:
         specifier: ^5.2.1
         version: 5.2.1(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@7.2.0)
       '@uiw/react-md-editor':
-        specifier: ^4.2.7
-        version: 4.2.7(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@7.2.0)
+        specifier: ^4.2.11
+        version: 4.2.11(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@7.2.0)
       better-sqlite3:
         specifier: ^13.2.0
         version: 13.2.0
@@ -1463,8 +1463,8 @@ packages:
       react: '>=16.8.0'
       react-dom: '>=16.8.0'
 
-  '@uiw/react-md-editor@4.2.7':
-    resolution: {integrity: sha512-vitJMsJPJ+idG1+O7pNAVe4BlGdWk3O0HsXAhMe3QC+2UeXMNLQ0EciD/or+ZSyC4rJRLliP5R+rTJvJsQf2xg==}
+  '@uiw/react-md-editor@4.2.11':
+    resolution: {integrity: sha512-LL4mApoehNDUQjEWaOzzOz7I9PSBwBKyggm9Bq8qcoOYkRlL/J+wcv16x8xxk5dViZsArOXp73E7qvjUcycGxA==}
     peerDependencies:
       react: '>=16.8.0'
       react-dom: '>=16.8.0'
@@ -5101,7 +5101,7 @@ snapshots:
       - '@types/react'
       - supports-color
 
-  '@uiw/react-md-editor@4.2.7(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@7.2.0)':
+  '@uiw/react-md-editor@4.2.11(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@7.2.0)':
     dependencies:
       '@babel/runtime': 7.29.10
       '@uiw/react-markdown-preview': 5.2.1(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@7.2.0)
