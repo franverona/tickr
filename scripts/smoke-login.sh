@@ -66,4 +66,12 @@ u=http://127.0.0.1:9883
 expect '403 ' "$u/"
 expect '403 ' "$u/login"
 host=localhost expect '200 ' "$u/"
+# Every script tag needs the nonce from the header, or the page loads blank
+page=$(curl -sS -D - -H 'Host: localhost' "$u/")
+nonce=$(grep -i '^content-security-policy:' <<< "$page" | grep -o "nonce-[a-f0-9-]*" | cut -d- -f2-)
+[ -n "$nonce" ] || { echo 'no CSP nonce'; exit 1; }
+if grep -o '<script[^>]*>' <<< "$page" | grep -v "nonce=\"$nonce\""; then
+  echo 'script without the nonce'
+  exit 1
+fi
 echo 'Login smoke test passed'

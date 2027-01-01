@@ -15,6 +15,36 @@ import { setupOptions, signInOptions, siteOrigin, verifySetup, verifySignIn } fr
 
 const COOKIE_OPTIONS = { httpOnly: true, secure: true, sameSite: 'lax', path: '/' } as const
 
+// Injected script could reach every Server Action, so only Next's own (nonced) scripts and what
+// they load run. Styles stay inline: the editor sets style attributes, which a nonce can't cover.
+// Descriptions can embed images and videos from anywhere.
+function contentSecurityPolicy(nonce: string): string {
+  const devEval = process.env.NODE_ENV === 'development' ? " 'unsafe-eval'" : ''
+  return [
+    "default-src 'self'",
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${devEval}`,
+    "style-src 'self' 'unsafe-inline'",
+    'img-src * data: blob:',
+    'media-src * data: blob:',
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+  ].join('; ')
+}
+
+function serve(request: NextRequest): NextResponse {
+  // /api/uploads sets its own sandbox CSP, which this would replace
+  if (/^\/(api\/)?uploads\//.test(request.nextUrl.pathname)) return NextResponse.next()
+  const csp = contentSecurityPolicy(crypto.randomUUID())
+  // Next reads the nonce from the request's CSP header and puts it on its scripts
+  const headers = new Headers(request.headers)
+  headers.set('Content-Security-Policy', csp)
+  const response = NextResponse.next({ request: { headers } })
+  response.headers.set('Content-Security-Policy', csp)
+  return response
+}
+
 function redirect(request: NextRequest, path: string): NextResponse {
   return NextResponse.redirect(new URL(path, request.url), 303)
 }
@@ -85,7 +115,7 @@ export async function proxy(request: NextRequest) {
   if (access.state === 'open') {
     return pathname === '/login' || pathname === '/login/setup'
       ? redirect(request, '/')
-      : NextResponse.next()
+      : serve(request)
   }
 
   const { state, config } = access
@@ -115,14 +145,12 @@ export async function proxy(request: NextRequest) {
   }
 
   if (state === 'signed-in') {
-    return pathname === '/login' ? redirect(request, '/') : NextResponse.next()
+    return pathname === '/login' ? redirect(request, '/') : serve(request)
   }
   // A redirect would reach an action's client as a page it can't use
   if (request.method !== 'GET' || isAction) {
     return new NextResponse('Unauthorized', { status: 401 })
   }
   const entry = state === 'setup' ? '/login/setup' : '/login'
-  return pathname === entry || isPublicAsset(pathname)
-    ? NextResponse.next()
-    : redirect(request, entry)
+  return pathname === entry || isPublicAsset(pathname) ? serve(request) : redirect(request, entry)
 }
