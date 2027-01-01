@@ -12,8 +12,9 @@ const SYNC_INTERVAL_MS = 5 * 60_000
 const MAX_REQUESTS_PER_SYNC = 20
 const REQUEST_TIMEOUT_MS = 10_000
 
-// shortcut: in-memory, per process (fine for the single pm2 process; move to the DB if it runs
-// multi-instance) and never pruned (a few bytes per link ever synced)
+// shortcut: in-memory, per process, and never pruned (a few bytes per link ever synced). Each
+// Vercel instance checks on its own, which one user's traffic keeps harmless; move to the DB if the
+// extra requests ever reach a provider's rate limit
 // Last check per link, keyed by id + url so editing a link's URL makes it due again
 const checkedAt = new Map<string, number>()
 // Per provider, set after a 429, a network error or a bad base URL, so a dead connection isn't
@@ -160,11 +161,12 @@ export async function runLinkSync(repo: TaskRepository): Promise<LinkStatusChang
 // `running` tells the page to poll again.
 const POLL_WAIT_MS = 300
 let running: Promise<void> | null = null
-// shortcut: handed to whichever tab polls first; other tabs see the change on reload
+// shortcut: handed to whichever tab polls this instance first; the rest see the change on reload
 let finished: LinkStatusChange[] = []
 
 export async function pollLinkSync(
   repo: TaskRepository,
+  keepAlive: (run: Promise<void>) => void,
 ): Promise<{ changes: LinkStatusChange[]; running: boolean }> {
   if (!running) {
     const run: Promise<void> = runLinkSync(repo)
@@ -175,6 +177,7 @@ export async function pollLinkSync(
         if (running === run) running = null
       })
     running = run
+    keepAlive(run)
   }
   await Promise.race([running, new Promise((r) => setTimeout(r, POLL_WAIT_MS))])
   const changes = finished

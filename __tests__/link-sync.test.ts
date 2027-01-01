@@ -327,12 +327,14 @@ describe('pollLinkSync', () => {
       }),
     )
 
-    expect(await pollLinkSync(repo)).toEqual({ changes: [], running: true })
+    const keepAlive = vi.fn()
+    expect(await pollLinkSync(repo, keepAlive)).toEqual({ changes: [], running: true })
+    expect(keepAlive).toHaveBeenCalledExactlyOnceWith(expect.any(Promise))
     answer()
     await vi.waitFor(async () => {
-      const { changes } = await pollLinkSync(repo)
+      const { changes } = await pollLinkSync(repo, keepAlive)
       expect(changes.map((c) => c.status)).toEqual(['merged'])
     })
-    expect(await pollLinkSync(repo)).toEqual({ changes: [], running: false })
+    expect(await pollLinkSync(repo, keepAlive)).toEqual({ changes: [], running: false })
   })
 })
