@@ -100,6 +100,12 @@ Needed to serve Tickr under any name besides `localhost`. You sign in with a pas
 - **Locked with a 403:** an allowed host with a missing or malformed value is refused rather than served without a login.
 - Once the values are set, `localhost` needs the login too.
 
+### Vercel
+
+`vercel.json` runs the server in Paris (`cdg1`); change it to the region closest to your database. Once the repository is connected (`vercel git connect`), merging to `main` deploys; other branches don't. After each deploy, `.github/workflows/post-deploy.yml` checks that the live site refuses logged-out visitors; change its `site` to your own.
+
+Uploads and link status syncing don't work on Vercel yet.
+
 ## Backups
 
 `pnpm backup` writes `backups/tickr-<date>-<time>.zip` (or into `BACKUP_DIR`) in the export format, so it restores with Import. It keeps the 30 newest; an empty backup (usually the wrong backend) is named `…-empty.zip` and never counts toward or gets removed by that rotation, so delete those by hand. Daily at 03:00:

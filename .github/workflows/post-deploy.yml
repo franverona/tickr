@@ -1,0 +1,30 @@
+name: Post-deploy
+
+# Vercel reports each deployment to GitHub. CI tests the login on a local server; this checks that
+# the live site refuses a logged-out visitor.
+on: deployment_status
+
+permissions: {}
+
+jobs:
+  logged-out:
+    if: github.event.deployment_status.state == 'success' && github.event.deployment.environment == 'Production'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check the live site while logged out
+        run: |
+          site=https://tickr.franverona.com
+          # expect <"status location"> <curl args...>
+          expect() {
+            got=$(curl -sS -o /dev/null --max-time 20 -w '%{http_code} %header{location}' "${@:2}" || true)
+            got=${got/$site/}
+            [ "$got" = "$1" ] || { echo "::error::${*:2}: expected '$1', got '$got'"; exit 1; }
+          }
+          expect '200 ' "$site/login"
+          expect '303 /login' "$site/"
+          expect '303 /login' "$site/uploads/a.png"
+          expect '401 ' -X POST -H 'Next-Action: x' "$site/"
+          expect '401 ' -X POST -H "Origin: $site" "$site/api/upload"
+          # Localhost can skip the login, so a spoofed Host must not. Vercel answers this one itself
+          expect '404 ' -H 'Host: localhost' "$site/"
