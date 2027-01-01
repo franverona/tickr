@@ -16,16 +16,13 @@ const nextConfig: NextConfig = {
     // which would truncate 100 MB uploads and 20 MB actions before they arrive
     proxyClientMaxBodySize: '110mb',
   },
-  // Block framing: a framed page could be clicked into deleting tasks. Not uploads: a header here would replace their
-  // sandbox CSP, so /api/uploads sets these itself.
+  // A framed page could be clicked into deleting tasks. proxy.ts's CSP blocks framing too; this
+  // also covers the responses it doesn't add one to. /api/uploads sets its own.
   async headers() {
     return [
       {
         source: '/:path((?!uploads/|api/uploads/).*)',
-        headers: [
-          { key: 'Content-Security-Policy', value: "frame-ancestors 'none'" },
-          { key: 'X-Frame-Options', value: 'DENY' },
-        ],
+        headers: [{ key: 'X-Frame-Options', value: 'DENY' }],
       },
     ]
   },

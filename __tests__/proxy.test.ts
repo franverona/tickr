@@ -73,6 +73,23 @@ describe('without a login', () => {
   })
 })
 
+describe('Content Security Policy', () => {
+  const csp = async (path: string) =>
+    (await send(path, { host: 'localhost' })).headers.get('content-security-policy')
+
+  it('only allows scripts with a nonce that changes per request', async () => {
+    const [a, b] = [await csp('/'), await csp('/')]
+    expect(a).toMatch(/script-src 'self' 'nonce-[\w-]+' 'strict-dynamic';/)
+    expect(a).toContain("frame-ancestors 'none'")
+    expect(a).not.toBe(b)
+  })
+
+  it('leaves uploads to their own sandbox policy', async () => {
+    expect(await csp('/uploads/a.svg')).toBeNull()
+    expect(await csp('/api/uploads/a.svg')).toBeNull()
+  })
+})
+
 describe('with a login', () => {
   beforeEach(() => {
     vi.stubEnv('ALLOWED_HOSTS', HOST)
