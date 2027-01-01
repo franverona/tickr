@@ -15,7 +15,7 @@ Read `node_modules/next/dist/docs/` before writing Next.js code; APIs differ fro
 ## Rules
 
 - **No API routes** except `/api/upload` and `/api/uploads/[...path]`. Route handlers get no CSRF check, so `/api/upload` checks `Origin` and `Content-Length` before parsing. `proxyClientMaxBodySize` in `next.config.ts` must stay above its 100 MB cap.
-- **Login** (`lib/auth.ts`, `lib/passkeys.ts`): `checkAccess()` decides who gets in and must fail closed; only `localhost` with no login variables set is open. `proxy.ts` handles the login, setup and logout POSTs itself and has no matcher: exempting a path would let any Server Action through on it.
+- **Login** (`lib/auth.ts`): `checkAccess()` decides who gets in and must fail closed; only `localhost` with no login variables set is open. `proxy.ts` handles the login and logout POSTs itself and has no matcher: exempting a path would let any Server Action through on it.
 - **CSP**: `proxy.ts` sends a per-request nonce, so every page must render dynamically (`connection()` in `app/layout.tsx`) and inline scripts are blocked.
 - **Every Server Action** gets the repository from `repository()` in `app/actions.ts`, before validating anything, and every route handler calls `hasAccess()` first. Don't rely on `proxy.ts` alone. `__tests__/actions-auth.test.ts` covers every exported action.
 - **Uploads** are served through `/api/uploads` (a `beforeFiles` rewrite), because production indexes `public/` only at startup. Keep its `nosniff` + `sandbox` CSP; `proxy.ts` skips uploads because its CSP would replace that one.

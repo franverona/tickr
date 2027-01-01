@@ -15,7 +15,8 @@ afterEach(() => {
 // Every export is a public endpoint, so a new action is covered without adding it here
 it.each(Object.entries(actions))('%s needs a session', async (_name, action) => {
   vi.stubEnv('SESSION_SECRET', 's'.repeat(32))
-  vi.stubEnv('AUTH_PASSKEYS', '[{"id":"mac","publicKey":"AAAA"}]')
+  vi.stubEnv('AUTH_PASSWORD_HASH', `${'a'.repeat(22)}.${'a'.repeat(43)}`)
+  vi.stubEnv('AUTH_TOTP_SECRET', 'A'.repeat(32))
   await expect((action as (...args: unknown[]) => Promise<unknown>)([], [], [])).rejects.toThrow(
     'Unauthorized',
   )
