@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { verifySetup, verifySignIn } from '../lib/passkeys'
+import { setupOptions, signInOptions, verifySetup, verifySignIn } from '../lib/passkeys'
 import { createAuthenticator, UP_ONLY } from './passkey-fixture'
 
 const HOST = 'tickr.test'
@@ -10,6 +10,11 @@ const device = createAuthenticator()
 
 beforeEach(() => {
   vi.spyOn(console, 'warn').mockImplementation(() => {})
+})
+
+it('leaves 5 minutes for the prompt, enough to use a phone by QR code', async () => {
+  expect((await signInOptions(HOST)).timeout).toBe(300_000)
+  expect((await setupOptions(HOST, [])).timeout).toBe(300_000)
 })
 
 describe('verifySignIn', () => {

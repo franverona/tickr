@@ -41,9 +41,10 @@ export async function createPasskey(): Promise<string> {
 export function passkeyErrorMessage(err: unknown): string {
   if (err instanceof PasskeyError) return err.message
   const name = err instanceof Error ? err.name : ''
-  // Browsers report a cancelled prompt, a timeout and no matching passkey the same way
+  // Browsers report a cancelled prompt, a timeout, no matching passkey and a failed phone
+  // connection the same way
   if (name === 'NotAllowedError' || name === 'AbortError') {
-    return 'Cancelled, or no passkey for this site was found.'
+    return 'The passkey prompt was cancelled, timed out or failed. Try again. With a phone, turn on Bluetooth on both devices.'
   }
   if (name === 'InvalidStateError') return 'This device already has a passkey for Tickr.'
   return 'Something went wrong. Check your connection and try again.'

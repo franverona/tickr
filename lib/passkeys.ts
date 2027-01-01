@@ -6,11 +6,14 @@ import {
   type AuthenticationResponseJSON,
   type RegistrationResponseJSON,
 } from '@simplewebauthn/server'
-import type { Passkey } from './auth'
+import { CHALLENGE_MAX_AGE_S, type Passkey } from './auth'
 import { hostname, isLoopbackHost } from './hosts'
 
 // ES256 and RS256: every authenticator supports one, and every Node version verifies both
 const ALGORITHMS = [-7, -257]
+
+// The library's 60 s default is too short to scan a QR code with a phone and confirm there
+const TIMEOUT_MS = CHALLENGE_MAX_AGE_S * 1000
 
 // Callers must have checked the host against the allowlist
 export function siteOrigin(host: string): string {
@@ -18,7 +21,11 @@ export function siteOrigin(host: string): string {
 }
 
 export function signInOptions(host: string) {
-  return generateAuthenticationOptions({ rpID: hostname(host)!, userVerification: 'required' })
+  return generateAuthenticationOptions({
+    rpID: hostname(host)!,
+    userVerification: 'required',
+    timeout: TIMEOUT_MS,
+  })
 }
 
 // The passkey's id, or null when the response doesn't prove possession of a listed passkey.
@@ -62,6 +69,7 @@ export function setupOptions(host: string, existing: Passkey[]) {
     // Discoverable, because sign-in doesn't list the passkey ids to visitors
     authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
     supportedAlgorithmIDs: ALGORITHMS,
+    timeout: TIMEOUT_MS,
   })
 }
 
