@@ -129,6 +129,10 @@ jobs:
           test "$(curl -sf http://127.0.0.1:9876/uploads/ci-smoke.txt)" = ok
           test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: evil.test' http://127.0.0.1:9876/)" = 403
 
+      # A regression here would make a hosted Tickr public
+      - name: Smoke-test the login
+        run: bash scripts/smoke-login.sh
+
   # The `main` ruleset requires a check named "ci". always() matters: a job
   # skipped because a need failed counts as passing for required checks.
   ci:

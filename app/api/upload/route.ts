@@ -2,6 +2,7 @@ import { randomUUID } from 'crypto'
 import { writeFile, mkdir } from 'fs/promises'
 import { NextRequest, NextResponse } from 'next/server'
 import path from 'path'
+import { hasAccess } from '@/lib/auth'
 import { UPLOAD_EXT_TO_MIME } from '@/lib/upload-types'
 
 const UPLOADS_DIR = path.join(process.cwd(), 'public', 'uploads')
@@ -26,6 +27,10 @@ function uploadExtension(file: File): string | null {
 const MAX_BODY_BYTES = MAX_SIZE_BYTES + 64 * 1024
 
 export async function POST(req: NextRequest) {
+  if (!hasAccess(req.headers, req.cookies)) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  }
+
   // Route handlers get no CSRF check, unlike Server Actions
   const origin = req.headers.get('origin')
   const host = req.headers.get('x-forwarded-host') ?? req.headers.get('host')
