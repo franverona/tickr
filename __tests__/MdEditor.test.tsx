@@ -54,6 +54,7 @@ describe('makeImageHandlers', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (_url: string, init: RequestInit) => {
+        if (typeof init.body === 'string') return Response.json({})
         const file = (init.body as FormData).get('file') as File
         return Response.json({ url: `/uploads/${file.name}` })
       }),

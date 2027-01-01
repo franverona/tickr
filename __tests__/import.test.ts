@@ -323,7 +323,9 @@ describe('processImportZip', () => {
   })
 
   it('reads a backup nested one folder down, as Finder zips it', async () => {
-    const fetchMock = vi.fn(async () => Response.json({ url: '/uploads/new.png' }))
+    const fetchMock = vi.fn(async (_url: string, init: RequestInit) =>
+      Response.json(typeof init.body === 'string' ? {} : { url: '/uploads/new.png' }),
+    )
     vi.stubGlobal('fetch', fetchMock)
     const file = await zipOf({
       'backup/tasks.json': JSON.stringify([{ title: 'T', description: '![a](uploads/a.png)' }]),
@@ -368,7 +370,8 @@ describe('processImportZip', () => {
     const uploadedTypes: string[] = []
     vi.stubGlobal(
       'fetch',
-      vi.fn(async (_url: string, init: { body: FormData }) => {
+      vi.fn(async (_url: string, init: { body: FormData | string }) => {
+        if (typeof init.body === 'string') return Response.json({})
         const file = init.body.get('file') as File
         uploadedTypes.push(file.type)
         return Response.json({ url: `/uploads/new-${file.name}` })

@@ -1,20 +1,21 @@
-import { mkdir, readdir, readFile, rm, writeFile } from 'fs/promises'
+import { mkdir, readdir, rm, writeFile } from 'fs/promises'
 import path from 'path'
 import JSZip from 'jszip'
 import type { TaskRepository } from './db/types'
 import { localDateKey } from './dates'
+import type { UploadStore } from './upload-store'
 import { exportTagsToJSON, exportToJSON, referencedUploads, relativizeUploads } from './export'
 
 // Same ZIP format as the browser export, so it restores with Import. Keeps the newest `keep`.
 export async function createBackup({
   repo,
-  uploadsDir,
+  uploads,
   outDir,
   now = new Date(),
   keep = 30,
 }: {
   repo: TaskRepository
-  uploadsDir: string
+  uploads: UploadStore
   outDir: string
   now?: Date
   keep?: number
@@ -27,14 +28,11 @@ export async function createBackup({
   zip.file('tags.json', exportTagsToJSON(tags))
   for (const uploadPath of referencedUploads(tasks)) {
     const name = path.basename(uploadPath)
-    try {
-      zip.file(`uploads/${name}`, await readFile(path.join(uploadsDir, name)))
-    } catch (err) {
-      // Only a missing file is skippable: any other read error would silently
-      // drop an attachment from every backup from now on
-      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err
-      console.warn(`Skipping missing upload: ${name}`)
-    }
+    // Only a missing file is skippable: any other read error throws, or it would
+    // silently drop an attachment from every backup from now on
+    const data = await uploads.read(name)
+    if (data) zip.file(`uploads/${name}`, data)
+    else console.warn(`Skipping missing upload: ${name}`)
   }
 
   await mkdir(outDir, { recursive: true })

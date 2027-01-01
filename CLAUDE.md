@@ -19,6 +19,7 @@ Read `node_modules/next/dist/docs/` before writing Next.js code; APIs differ fro
 - **CSP**: `proxy.ts` sends a per-request nonce, so every page must render dynamically (`connection()` in `app/layout.tsx`) and inline scripts are blocked.
 - **Every Server Action** gets the repository from `repository()` in `app/actions.ts`, before validating anything, and every route handler calls `hasAccess()` first. Don't rely on `proxy.ts` alone. `__tests__/actions-auth.test.ts` covers every exported action.
 - **Uploads** are served through `/api/uploads` (a `beforeFiles` rewrite), because production indexes `public/` only at startup. Keep its `nosniff` + `sandbox` CSP; `proxy.ts` skips uploads because its CSP would replace that one.
+- **Upload storage** (`lib/upload-store.ts`): `public/uploads/`, or a private Vercel Blob store when `usesBlob()`. With Blob, `/api/upload` only signs an address and the browser sends the file there (Vercel caps request bodies at 4.5 MB); reads still go through `/api/uploads`, which checks the session. Never make the store public or return its URLs.
 - **Expected errors** from Server Actions are returned as `{ error }`, not thrown: production builds redact thrown messages (see `TagNameError` in `app/actions.ts`). Client-side import errors throw `ImportError` (`lib/import.ts`), the only type `ImportModal` shows.
 - **Markdown previews** always pass `sanitizeMarkdown` in `rehypePlugins`: the preview enables `rehype-raw`.
 - **Tag colors** are full Tailwind class strings and must appear literally in `COLOR_PALETTE` (`lib/constants.ts`).

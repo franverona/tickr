@@ -1,5 +1,6 @@
 import type { JSZipObject } from 'jszip'
 import { isLinkStatus, type LinkStatus } from './types'
+import { uploadFile } from './upload-file'
 import { UPLOAD_EXT_TO_MIME } from './upload-types'
 
 export interface ImportedTag {
@@ -50,21 +51,6 @@ function parseTimestamp(value: unknown): string | undefined {
 
 // Message is shown to the user as-is
 export class ImportError extends Error {}
-
-async function uploadFile(filename: string, data: BlobPart): Promise<string | null> {
-  const ext = filename.split('.').pop()?.toLowerCase() ?? ''
-  const mimeType = UPLOAD_EXT_TO_MIME[ext]
-  if (!mimeType) return null
-
-  const file = new File([data], filename, { type: mimeType })
-  const body = new FormData()
-  body.append('file', file)
-
-  const res = await fetch('/api/upload', { method: 'POST', body })
-  if (!res.ok) throw new Error(`Upload failed with status ${res.status}`)
-  const { url } = await res.json()
-  return url as string
-}
 
 // Minimal RFC 4180 CSV parser
 export function parseCSVRows(content: string): string[][] {
@@ -372,15 +358,16 @@ export async function processImportZip(
   const imageMapping = new Map<string, string>()
   const uploadsFolder = root.folder('uploads')
   if (uploadsFolder) {
-    const entries: [string, JSZipObject][] = []
+    const entries: { name: string; type: string; entry: JSZipObject }[] = []
     uploadsFolder.forEach((relativePath, entry) => {
       const ext = relativePath.split('.').pop()?.toLowerCase() ?? ''
-      if (!entry.dir && UPLOAD_EXT_TO_MIME[ext]) entries.push([relativePath, entry])
+      const type = UPLOAD_EXT_TO_MIME[ext]
+      if (!entry.dir && type) entries.push({ name: relativePath, type, entry })
     })
     // A quick reject before inflating; readZipEntry enforces the real sizes.
     // shortcut: _data is JSZip's private entry metadata, upgrade if it adds a public size.
     const declaredBytes = entries.reduce(
-      (sum, [, entry]) =>
+      (sum, { entry }) =>
         sum +
         ((entry as unknown as { _data?: { uncompressedSize?: number } })._data?.uncompressedSize ??
           0),
@@ -392,20 +379,20 @@ export async function processImportZip(
     const budget = { left: MAX_ZIP_ATTACHMENT_BYTES }
 
     const failed: string[] = []
-    const jobs: Promise<void>[] = []
-    for (const [relativePath, entry] of entries) {
-      jobs.push(
-        readZipEntry(entry, MAX_ZIP_ENTRY_BYTES, budget).then(async (data) => {
-          try {
-            const newUrl = await uploadFile(relativePath, data)
-            if (newUrl) imageMapping.set(relativePath, newUrl)
-          } catch {
-            failed.push(relativePath)
-          }
-        }),
-      )
+    // A few at a time: Vercel Blob limits requests per second
+    const queue = [...entries]
+    const worker = async () => {
+      for (let next; (next = queue.shift());) {
+        const { name, type, entry } = next
+        const data = await readZipEntry(entry, MAX_ZIP_ENTRY_BYTES, budget)
+        try {
+          imageMapping.set(name, await uploadFile(new File([data], name, { type })))
+        } catch {
+          failed.push(name)
+        }
+      }
     }
-    await Promise.all(jobs)
+    await Promise.all(Array.from({ length: 4 }, worker))
     // Checked before anything is imported: an override would otherwise replace
     // the data with tasks whose attachments are gone
     if (failed.length > 0) {

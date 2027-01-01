@@ -11,6 +11,7 @@ import {
   toMarkdownTable,
   wrapSelectionAsLink,
 } from '@/lib/paste-utils'
+import { uploadFile } from '@/lib/upload-file'
 
 // Remark plugin: "1.1." isn't a list marker, so such sub-items end up in the
 // parent item's paragraph; rebuild them as a nested ordered list
@@ -98,22 +99,6 @@ export function MarkdownLink(props: React.AnchorHTMLAttributes<HTMLAnchorElement
 export const MDPreview = dynamic(() => import('@uiw/react-markdown-preview'), {
   ssr: false,
 })
-
-async function uploadFile(file: File): Promise<string> {
-  const body = new FormData()
-  body.append('file', file)
-  const res = await fetch('/api/upload', { method: 'POST', body })
-  if (!res.ok) {
-    // A proxy 413 or a crash page isn't JSON
-    const error = await res
-      .json()
-      .then((b: { error?: string }) => b.error)
-      .catch(() => undefined)
-    throw new Error(error ?? `Upload failed (HTTP ${res.status})`)
-  }
-  const { url } = await res.json()
-  return url as string
-}
 
 function pickFiles(list: FileList | null): File[] {
   if (!list) return []

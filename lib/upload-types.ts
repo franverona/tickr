@@ -17,3 +17,8 @@ export const UPLOAD_EXT_TO_MIME: Record<string, string> = {
   webm: 'video/webm',
   zip: 'application/zip',
 }
+
+// Server only. Vercel sets one of these when a Blob store is connected
+export function usesBlob(): boolean {
+  return Boolean(process.env.BLOB_STORE_ID || process.env.BLOB_READ_WRITE_TOKEN)
+}

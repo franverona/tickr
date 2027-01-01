@@ -1,15 +1,17 @@
 // `pnpm uploads:prune`: lists uploads no task references (deleted tasks,
 // removed images). Dry run by default; `pnpm uploads:prune --apply` deletes them.
-import path from 'path'
-import { findOrphanUploads, removeUploads } from '../lib/prune-uploads'
+import { findOrphanUploads } from '../lib/prune-uploads'
+import { getUploadStore } from '../lib/upload-store'
 import { loadEnv } from './load-env'
 
 async function main() {
   loadEnv()
   const apply = process.argv.includes('--apply')
   const { getRepository } = await import('../lib/db')
-  const uploadsDir = path.join(process.cwd(), 'public', 'uploads')
-  const { taskCount, orphans } = await findOrphanUploads({ repo: getRepository(), uploadsDir })
+  const uploads = getUploadStore()
+  // Against another database, files still in use look orphaned
+  console.log(`Uploads in ${uploads.label}, tasks from ${process.env.DB_TYPE ?? 'sqlite'}`)
+  const { taskCount, orphans } = await findOrphanUploads({ repo: getRepository(), uploads })
 
   // No tasks usually means the wrong backend, where every upload looks orphaned
   if (taskCount === 0) throw new Error('No tasks found: check DB_TYPE before pruning')
@@ -21,10 +23,7 @@ async function main() {
     if (orphans.length > 0) console.log('Dry run: rerun with --apply to delete them')
     return
   }
-  await removeUploads(
-    uploadsDir,
-    orphans.map((o) => o.name),
-  )
+  await uploads.remove(orphans.map((o) => o.name))
   console.log(`Deleted ${orphans.length} file(s)`)
 }
 

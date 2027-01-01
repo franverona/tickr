@@ -5,7 +5,8 @@ import { tmpdir } from 'os'
 import path from 'path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { DbSchema, TaskRepository } from '../lib/db/types'
-import { findOrphanUploads, removeUploads } from '../lib/prune-uploads'
+import { findOrphanUploads } from '../lib/prune-uploads'
+import { folderStore } from '../lib/upload-store'
 
 // See cross-backend-import-export.test.ts: a fresh migrate module per in-memory DB
 async function makeSqliteRepo(): Promise<TaskRepository> {
@@ -40,14 +41,11 @@ describe('findOrphanUploads', () => {
     await file('gone.pdf', 3 * DAY)
     await file('fresh.png', 60 * 1000)
 
-    const { taskCount, orphans } = await findOrphanUploads({ repo, uploadsDir: dir })
+    const { taskCount, orphans } = await findOrphanUploads({ repo, uploads: folderStore(dir) })
     expect(taskCount).toBe(1)
     expect(orphans).toEqual([{ name: 'gone.pdf', bytes: 1 }])
 
-    await removeUploads(
-      dir,
-      orphans.map((o) => o.name),
-    )
+    await folderStore(dir).remove(orphans.map((o) => o.name))
     expect((await readdir(dir)).sort()).toEqual(['fresh.png', 'used.png'])
   })
 
@@ -62,7 +60,7 @@ describe('findOrphanUploads', () => {
     await repo.addTaskUrl(task.id, { url: '/uploads/spec.pdf', label: 'Spec' })
     for (const name of ['abs.png', 'clip.mp4', 'spec.pdf', 'gone.png']) await file(name, 3 * DAY)
 
-    const { orphans } = await findOrphanUploads({ repo, uploadsDir: dir })
+    const { orphans } = await findOrphanUploads({ repo, uploads: folderStore(dir) })
     expect(orphans.map((o) => o.name)).toEqual(['gone.png'])
   })
 
@@ -71,7 +69,7 @@ describe('findOrphanUploads', () => {
     await file('a.png', 3 * DAY)
     const { taskCount, orphans } = await findOrphanUploads({
       repo: await makeSqliteRepo(),
-      uploadsDir: dir,
+      uploads: folderStore(dir),
     })
     expect(taskCount).toBe(0)
     expect(orphans.map((o) => o.name)).toEqual(['a.png'])
@@ -80,7 +78,10 @@ describe('findOrphanUploads', () => {
   it('treats a missing uploads folder as empty', async () => {
     dir = await mkdtemp(path.join(tmpdir(), 'tickr-uploads-'))
     const repo = await makeSqliteRepo()
-    const result = await findOrphanUploads({ repo, uploadsDir: path.join(dir, 'missing') })
+    const result = await findOrphanUploads({
+      repo,
+      uploads: folderStore(path.join(dir, 'missing')),
+    })
     expect(result.orphans).toEqual([])
   })
 })

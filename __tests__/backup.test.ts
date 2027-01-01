@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createBackup } from '../lib/backup'
 import type { DbSchema, TaskRepository } from '../lib/db/types'
 import { parseJSONContent } from '../lib/import'
+import { folderStore } from '../lib/upload-store'
 
 // See cross-backend-import-export.test.ts: a fresh migrate module per in-memory DB
 async function makeSqliteRepo(): Promise<TaskRepository> {
@@ -43,7 +44,7 @@ describe('createBackup', () => {
 
     const file = await createBackup({
       repo,
-      uploadsDir,
+      uploads: folderStore(uploadsDir),
       outDir,
       now: new Date(2026, 2, 4, 9, 5, 7),
     })
@@ -67,7 +68,12 @@ describe('createBackup', () => {
     const old = path.join(dir, 'tickr-2020-01-01-000000.zip')
     await writeFile(old, 'real backup')
 
-    await createBackup({ repo, uploadsDir: path.join(dir, 'uploads'), outDir: dir, keep: 1 })
+    await createBackup({
+      repo,
+      uploads: folderStore(path.join(dir, 'uploads')),
+      outDir: dir,
+      keep: 1,
+    })
 
     expect(await readFile(old, 'utf8')).toBe('real backup')
     expect(warn).toHaveBeenCalled()
@@ -78,7 +84,7 @@ describe('createBackup', () => {
     dir = await mkdtemp(path.join(tmpdir(), 'tickr-backup-'))
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const repo = await makeSqliteRepo()
-    const opts = { repo, uploadsDir: path.join(dir, 'uploads'), outDir: dir, keep: 1 }
+    const opts = { repo, uploads: folderStore(path.join(dir, 'uploads')), outDir: dir, keep: 1 }
     await writeFile(path.join(dir, 'tickr-2026-01-01-000000.zip'), 'real backup')
 
     for (const day of [2, 3]) await createBackup({ ...opts, now: new Date(2026, 0, day) })
@@ -102,14 +108,16 @@ describe('createBackup', () => {
     const repo = await makeSqliteRepo()
     await repo.createTask({ title: 'T', description: '![a](/uploads/a.png)', tags: [] })
 
-    await expect(createBackup({ repo, uploadsDir, outDir: dir })).rejects.toThrow(/EISDIR/)
+    await expect(
+      createBackup({ repo, uploads: folderStore(uploadsDir), outDir: dir }),
+    ).rejects.toThrow(/EISDIR/)
   })
 
   it('keeps only the newest backups', async () => {
     dir = await mkdtemp(path.join(tmpdir(), 'tickr-backup-'))
     const repo = await makeSqliteRepo()
     await repo.createTask({ title: 'T', description: '', tags: [] })
-    const opts = { repo, uploadsDir: path.join(dir, 'uploads'), outDir: dir, keep: 2 }
+    const opts = { repo, uploads: folderStore(path.join(dir, 'uploads')), outDir: dir, keep: 2 }
 
     for (const day of [1, 2, 3]) await createBackup({ ...opts, now: new Date(2026, 0, day) })
 
