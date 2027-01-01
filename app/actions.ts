@@ -1,6 +1,7 @@
 'use server'
 
 import { cookies, headers } from 'next/headers'
+import { after } from 'next/server'
 import { hasAccess } from '@/lib/auth'
 import { getRepository } from '@/lib/db'
 import { autoArchiveCutoff, autoArchiveWeeks } from '@/lib/auto-archive'
@@ -177,7 +178,8 @@ export async function syncLinkStatuses(): Promise<{
   changes: LinkStatusChange[]
   running: boolean
 }> {
-  return pollLinkSync(await repository())
+  // Vercel can suspend the server once it has answered, cutting the sync short
+  return pollLinkSync(await repository(), (run) => after(() => run))
 }
 
 export async function importTasks(

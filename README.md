@@ -112,7 +112,7 @@ Uploads need a private Blob store, since Vercel keeps no files on disk:
 
 The free plan includes 1 GB of files and 10 GB of downloads a month. Past a limit, Vercel blocks the store for 30 days.
 
-Link status syncing doesn't work on Vercel yet.
+Link statuses sync if you set `GITLAB_TOKEN` / `GITHUB_TOKEN` on Vercel. A GitLab or GitHub server that needs a VPN can't be reached from there.
 
 ## Backups
 
