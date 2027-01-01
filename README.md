@@ -88,17 +88,17 @@ To update: `git pull && pnpm install && pnpm build && pm2 restart tickr`.
 
 ## Login
 
-Needed to serve Tickr under any name besides `localhost`. You sign in with a passkey (Touch ID, Face ID, a PIN or a password manager), and a session lasts 7 days.
+Needed to serve Tickr under any name besides `localhost`. You sign in with a password and a 6-digit code from an authenticator app, and a session lasts 7 days.
 
-1. Serve Tickr over **HTTPS** on a domain name: passkeys don't work over plain HTTP or on an IP address.
-2. Set `ALLOWED_HOSTS` to that name and `SESSION_SECRET` to the output of `openssl rand -base64 32`, then redeploy or restart. Tickr now serves only its passkey setup page.
-3. Open the site, create a passkey, set `AUTH_PASSKEYS` to the value it shows, and redeploy or restart again. It holds only public keys, and a passkey created by anyone else does nothing unless you add it.
-4. Add a second passkey as a spare: open `/login/setup` while signed in.
+1. Serve Tickr over **HTTPS**: the session cookie requires it.
+2. Run `pnpm login:setup` in a terminal. It asks for a password, gives you a key to add to your authenticator app, and prints `AUTH_PASSWORD_HASH` and `AUTH_TOTP_SECRET`. It saves nothing.
+3. Set those two, `ALLOWED_HOSTS` to the site's name, and `SESSION_SECRET` to the output of `openssl rand -base64 32`. Then redeploy or restart.
 
-- **Lost every passkey:** remove `AUTH_PASSKEYS` and repeat step 3. Whoever can change these variables can get in, so protect your hosting and GitHub accounts with two-factor authentication.
-- **Lost device:** remove its passkey from `AUTH_PASSKEYS`, which also ends its sessions. To end every session, change `SESSION_SECRET`. Logging out only clears that browser.
-- **Locked with a 403:** an allowed host without these variables, or a missing or malformed value, is refused rather than served without a login.
-- Once the variables are set, `localhost` needs the login too. A passkey only works on the domain it was created on.
+- **Lost phone or forgotten password:** run `pnpm login:setup` again and replace both values. Whoever can change these variables can get in, so protect your hosting and GitHub accounts with two-factor authentication.
+- **Signing out everywhere:** change any of the three values. Logging out only clears that browser.
+- **Code rejected:** check that the phone's clock is set automatically.
+- **Locked with a 403:** an allowed host with a missing or malformed value is refused rather than served without a login.
+- Once the values are set, `localhost` needs the login too.
 
 ## Backups
 
