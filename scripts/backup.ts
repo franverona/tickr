@@ -3,6 +3,7 @@
 //   pm2 start "pnpm backup" --name tickr-backup --cron "0 3 * * *" --no-autorestart
 import path from 'path'
 import { createBackup } from '../lib/backup'
+import { getUploadStore } from '../lib/upload-store'
 import { loadEnv } from './load-env'
 
 async function main() {
@@ -10,7 +11,7 @@ async function main() {
   const { getRepository } = await import('../lib/db')
   const file = await createBackup({
     repo: getRepository(),
-    uploadsDir: path.join(process.cwd(), 'public', 'uploads'),
+    uploads: getUploadStore(),
     outDir: process.env.BACKUP_DIR ?? path.join(process.cwd(), 'backups'),
   })
   console.log(`Backup written to ${file}`)

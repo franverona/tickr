@@ -102,9 +102,17 @@ Needed to serve Tickr under any name besides `localhost`. You sign in with a pas
 
 ### Vercel
 
-`vercel.json` runs the server in Paris (`cdg1`); change it to the region closest to your database. Once the repository is connected (`vercel git connect`), merging to `main` deploys; other branches don't. After each deploy, `.github/workflows/post-deploy.yml` checks that the live site refuses logged-out visitors; change its `site` to your own.
+`vercel.json` runs the server in Paris (`cdg1`); change it to the region closest to your database. Once the repository is connected (`vercel git connect`), merging to `main` deploys; other branches don't. After each deploy, `.github/workflows/post-deploy.yml` checks that the live site refuses logged-out visitors; change its `site` to your own. It only runs if **deployment_status Events** is on in the project's Git settings, which new projects have off.
 
-Uploads and link status syncing don't work on Vercel yet.
+Uploads need a private Blob store, since Vercel keeps no files on disk:
+
+1. `vercel blob create-store tickr-uploads --access private --region cdg1 --environment production --yes`, in the same region as the server.
+2. Copy existing files, keeping their names: `vercel blob put public/uploads/<name> --pathname <name> --access private`.
+3. To use the same files from another computer (running Tickr there, `pnpm backup` or `pnpm uploads:prune`), set `BLOB_READ_WRITE_TOKEN` there, copied from the project's environment variables on Vercel. Keep it as secret as a password: it can read and delete every file.
+
+The free plan includes 1 GB of files and 10 GB of downloads a month. Past a limit, Vercel blocks the store for 30 days.
+
+Link status syncing doesn't work on Vercel yet.
 
 ## Backups
 
@@ -117,7 +125,7 @@ pm2 save
 
 ## Uploads
 
-Stored in `public/uploads/` and never deleted with their task. `pnpm uploads:prune` lists unreferenced files; `--apply` deletes them. Files under a day old are kept, and it refuses to run on a backend with no tasks.
+Stored in `public/uploads/`, or in [Vercel Blob](#vercel) when it's connected, and never deleted with their task. `pnpm uploads:prune` lists unreferenced files; `--apply` deletes them. Files under a day old are kept, and it refuses to run on a backend with no tasks. Check the storage and database it prints first: against another database, files still in use look unreferenced.
 
 ## Contributing
 

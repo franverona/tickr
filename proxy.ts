@@ -9,6 +9,7 @@ import {
   type AuthConfig,
 } from '@/lib/auth'
 import { isAllowedHost, isLoopbackHost } from '@/lib/hosts'
+import { usesBlob } from '@/lib/upload-types'
 
 const COOKIE_OPTIONS = { httpOnly: true, secure: true, sameSite: 'lax', path: '/' } as const
 
@@ -21,6 +22,8 @@ function contentSecurityPolicy(nonce: string): string {
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${devEval}`,
     "style-src 'self' 'unsafe-inline'",
+    // The browser sends uploads straight to Blob
+    `connect-src 'self'${usesBlob() ? ' https://vercel.com/api/blob/' : ''}`,
     'img-src * data: blob:',
     'media-src * data: blob:',
     "object-src 'none'",

@@ -94,6 +94,14 @@ describe('Content Security Policy', () => {
     expect(a).not.toBe(b)
   })
 
+  it('only allows direct uploads when Vercel Blob is connected', async () => {
+    vi.stubEnv('BLOB_STORE_ID', '')
+    vi.stubEnv('BLOB_READ_WRITE_TOKEN', '')
+    expect(await csp('/')).toContain("connect-src 'self';")
+    vi.stubEnv('BLOB_STORE_ID', 'store_x')
+    expect(await csp('/')).toContain("connect-src 'self' https://vercel.com/api/blob/;")
+  })
+
   it('leaves uploads to their own sandbox policy', async () => {
     expect(await csp('/uploads/a.svg')).toBeNull()
     expect(await csp('/api/uploads/a.svg')).toBeNull()
