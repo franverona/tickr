@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 const DATA = Buffer.from('0123456789')
 vi.mock('fs/promises', () => ({
@@ -21,12 +21,27 @@ vi.mock('fs', async () => {
 import { GET } from '../app/api/uploads/[...path]/route'
 
 function get(file: string, headers: Record<string, string> = {}) {
-  return GET(new NextRequest(`http://localhost/uploads/${file}`, { headers }), {
-    params: Promise.resolve({ path: [file] }),
-  })
+  return GET(
+    new NextRequest(`http://localhost/uploads/${file}`, {
+      headers: { host: 'localhost', ...headers },
+    }),
+    {
+      params: Promise.resolve({ path: [file] }),
+    },
+  )
 }
 
 describe('GET /uploads/*', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
+  it('needs a session once the login is configured, and is never cached publicly', async () => {
+    expect((await get('notes.txt')).headers.get('cache-control')).toMatch(/^private/)
+    vi.stubEnv('SESSION_SECRET', 's'.repeat(32))
+    expect((await get('notes.txt')).status).toBe(401)
+  })
+
   it('sends nosniff and a sandbox CSP for non-PDF files', async () => {
     const res = await get('notes.txt')
     expect(res.headers.get('content-type')).toBe('text/plain')

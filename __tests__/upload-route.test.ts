@@ -1,7 +1,7 @@
 import { rm } from 'fs/promises'
 import { NextRequest } from 'next/server'
 import path from 'path'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { POST } from '../app/api/upload/route'
 
 function upload(headers: Record<string, string>) {
@@ -21,6 +21,16 @@ function upload(headers: Record<string, string>) {
 }
 
 describe('POST /api/upload', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
+  it('needs a session once the login is configured', async () => {
+    vi.stubEnv('SESSION_SECRET', 's'.repeat(32))
+    const res = await upload({ origin: 'http://localhost:9876', 'content-length': '7' })
+    expect(res.status).toBe(401)
+  })
+
   it('rejects a cross-origin request', async () => {
     const res = await upload({ origin: 'https://evil.example', 'content-length': '7' })
     expect(res.status).toBe(403)

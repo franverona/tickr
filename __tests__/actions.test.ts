@@ -10,6 +10,11 @@ const { getTestDb } = vi.hoisted(() => {
   return { getTestDb: () => db }
 })
 
+vi.mock('next/headers', () => ({
+  headers: async () => new Headers({ host: 'localhost' }),
+  cookies: async () => ({ get: () => undefined }),
+}))
+
 // Real ensureSchema(), so the fixture can't drift from production
 vi.mock('../lib/db', async () => {
   const { Kysely, SqliteDialect } = await import('kysely')

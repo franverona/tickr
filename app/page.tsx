@@ -21,11 +21,13 @@ import TagManagementModal from '@/components/TagManagementModal'
 import TaskContextMenu from '@/components/TaskContextMenu'
 import ImportModal from '@/components/ImportModal'
 import ShortcutsModal from '@/components/ShortcutsModal'
+import SessionExpiredBanner from '@/components/SessionExpiredBanner'
 import CommandPalette from '@/components/CommandPalette'
 import Logo from '@/components/Logo'
 import DocIcon from '@/components/DocIcon'
 import CloseIcon from '@/components/CloseIcon'
 import { downloadTask, exportToZip, printTask } from '@/lib/export'
+import { isLoopbackHost } from '@/lib/hosts'
 import {
   doneSummary,
   getDueStatus,
@@ -1043,6 +1045,8 @@ export default function Page() {
 
   return (
     <div className="bg-surface-900 flex h-screen flex-col overflow-hidden">
+      <SessionExpiredBanner failure={toast?.kind === 'error' ? toast : null} />
+
       {/* Top bar */}
       <header className="border-surface-700 bg-surface-900 flex shrink-0 items-center gap-2 border-b px-[max(0.75rem,calc((100%-100rem)/2+0.75rem))] py-2.5 sm:gap-3">
         <div className="mr-1 flex items-center gap-2">
@@ -1299,6 +1303,34 @@ export default function Page() {
                   </svg>
                   Import
                 </button>
+
+                {/* proxy.ts handles the POST */}
+                {!isLoopbackHost(window.location.host) && (
+                  <form role="none" method="post" action="/logout">
+                    <div className="border-surface-700 my-1 border-t" />
+                    <button
+                      type="submit"
+                      role="menuitem"
+                      className="text-surface-300 hover:bg-surface-700 hover:text-surface-100 flex w-full items-center gap-2.5 px-3 py-1.5 text-left text-sm transition-colors"
+                    >
+                      <svg
+                        width="13"
+                        height="13"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
+                        <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                        <polyline points="16 17 21 12 16 7" />
+                        <line x1="21" y1="12" x2="9" y2="12" />
+                      </svg>
+                      Log out
+                    </button>
+                  </form>
+                )}
               </div>
             )}
           </div>

@@ -15,6 +15,8 @@ Read `node_modules/next/dist/docs/` before writing Next.js code; APIs differ fro
 ## Rules
 
 - **No API routes** except `/api/upload` and `/api/uploads/[...path]`. Route handlers get no CSRF check, so `/api/upload` checks `Origin` and `Content-Length` before parsing. `proxyClientMaxBodySize` in `next.config.ts` must stay above its 100 MB cap.
+- **Login** (`lib/auth.ts`, `lib/passkeys.ts`): `checkAccess()` decides who gets in and must fail closed; only `localhost` with no login variables set is open. `proxy.ts` handles the login, setup and logout POSTs itself and has no matcher: exempting a path would let any Server Action through on it.
+- **Every Server Action** gets the repository from `repository()` in `app/actions.ts`, before validating anything, and every route handler calls `hasAccess()` first. Don't rely on `proxy.ts` alone. `__tests__/actions-auth.test.ts` covers every exported action.
 - **Uploads** are served through `/api/uploads` (a `beforeFiles` rewrite), because production indexes `public/` only at startup. Keep its `nosniff` + `sandbox` CSP; `next.config.ts` headers skip uploads because they'd replace that CSP.
 - **Expected errors** from Server Actions are returned as `{ error }`, not thrown: production builds redact thrown messages (see `TagNameError` in `app/actions.ts`). Client-side import errors throw `ImportError` (`lib/import.ts`), the only type `ImportModal` shows.
 - **Markdown previews** always pass `sanitizeMarkdown` in `rehypePlugins`: the preview enables `rehype-raw`.

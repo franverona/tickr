@@ -74,7 +74,7 @@ docker exec -i tickr-postgres psql -U postgres -d tickr < tickr-pg16.sql
 
 ## Running with pm2
 
-Tickr has no login, so it only listens on `127.0.0.1` and only answers `localhost` hosts. To reach it by another name, add it to `ALLOWED_HOSTS`; to expose it on a trusted network, use `pnpm exec next start -H 0.0.0.0 -p 9876`.
+By default Tickr has no login, so it only listens on `127.0.0.1` and only answers `localhost` hosts. To reach it by any other name, set up the [login](#login).
 
 ```bash
 npm install -g pm2
@@ -85,6 +85,20 @@ pm2 startup   # registers with launchd
 ```
 
 To update: `git pull && pnpm install && pnpm build && pm2 restart tickr`.
+
+## Login
+
+Needed to serve Tickr under any name besides `localhost`. You sign in with a passkey (Touch ID, Face ID, a PIN or a password manager), and a session lasts 7 days.
+
+1. Serve Tickr over **HTTPS** on a domain name: passkeys don't work over plain HTTP or on an IP address.
+2. Set `ALLOWED_HOSTS` to that name and `SESSION_SECRET` to the output of `openssl rand -base64 32`, then redeploy or restart. Tickr now serves only its passkey setup page.
+3. Open the site, create a passkey, set `AUTH_PASSKEYS` to the value it shows, and redeploy or restart again. It holds only public keys, and a passkey created by anyone else does nothing unless you add it.
+4. Add a second passkey as a spare: open `/login/setup` while signed in.
+
+- **Lost every passkey:** remove `AUTH_PASSKEYS` and repeat step 3. Whoever can change these variables can get in, so protect your hosting and GitHub accounts with two-factor authentication.
+- **Lost device:** remove its passkey from `AUTH_PASSKEYS`, which also ends its sessions. To end every session, change `SESSION_SECRET`. Logging out only clears that browser.
+- **Locked with a 403:** an allowed host without these variables, or a missing or malformed value, is refused rather than served without a login.
+- Once the variables are set, `localhost` needs the login too. A passkey only works on the domain it was created on.
 
 ## Backups
 

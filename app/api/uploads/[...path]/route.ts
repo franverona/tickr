@@ -3,6 +3,7 @@ import { open } from 'fs/promises'
 import { NextRequest, NextResponse } from 'next/server'
 import path from 'path'
 import { Readable } from 'stream'
+import { hasAccess } from '@/lib/auth'
 import { UPLOAD_EXT_TO_MIME } from '@/lib/upload-types'
 
 const UPLOADS_DIR = path.join(process.cwd(), 'public', 'uploads')
@@ -10,6 +11,8 @@ const UPLOADS_DIR = path.join(process.cwd(), 'public', 'uploads')
 const RANGE_CHUNK_BYTES = 4 * 1024 * 1024
 
 export async function GET(req: NextRequest, ctx: { params: Promise<{ path: string[] }> }) {
+  if (!hasAccess(req.headers, req.cookies)) return new NextResponse(null, { status: 401 })
+
   const segments = (await ctx.params).path
   const filePath = path.join(UPLOADS_DIR, ...segments)
 
@@ -62,7 +65,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ path: strin
       status,
       headers: {
         'Content-Type': contentType,
-        'Cache-Control': 'public, max-age=31536000, immutable',
+        'Cache-Control': 'private, max-age=31536000, immutable',
         'Accept-Ranges': 'bytes',
         'Content-Length': String(end - start + 1),
         ...(status === 206 && { 'Content-Range': `bytes ${start}-${end}/${size}` }),

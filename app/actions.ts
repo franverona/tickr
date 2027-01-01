@@ -1,5 +1,7 @@
 'use server'
 
+import { cookies, headers } from 'next/headers'
+import { hasAccess } from '@/lib/auth'
 import { getRepository } from '@/lib/db'
 import { autoArchiveCutoff, autoArchiveWeeks } from '@/lib/auto-archive'
 import { TagNameError } from '@/lib/db/slug'
@@ -7,8 +9,14 @@ import { markLinksChanged, pollLinkSync, type LinkStatusChange } from '@/lib/lin
 import { isLinkStatus, type LinkStatus, type Tag, type Task } from '@/lib/types'
 import type { ImportedTag, ImportedTask } from '@/lib/import'
 
+// Every action must get the repository here: an action is a public endpoint
+async function repository() {
+  if (!hasAccess(await headers(), await cookies())) throw new Error('Unauthorized')
+  return getRepository()
+}
+
 export async function getTags(): Promise<Tag[]> {
-  return getRepository().getTags()
+  return (await repository()).getTags()
 }
 
 // Duplicate/invalid names come back as { error }: production redacts thrown messages
@@ -25,23 +33,23 @@ export async function createTag(data: {
   label: string
   color: string
 }): Promise<Tag | { error: string }> {
-  return tagNameErrorAsResult(getRepository().createTag(data))
+  return tagNameErrorAsResult((await repository()).createTag(data))
 }
 
 export async function updateTag(
   id: string,
   data: { label?: string; color?: string },
 ): Promise<Tag | { error: string }> {
-  return tagNameErrorAsResult(getRepository().updateTag(id, data))
+  return tagNameErrorAsResult((await repository()).updateTag(id, data))
 }
 
 export async function deleteTag(id: string): Promise<void> {
-  return getRepository().deleteTag(id)
+  return (await repository()).deleteTag(id)
 }
 
 // Only the initial page load auto-archives; exports read tasks as they are
 export async function getTasks(options?: { autoArchive?: boolean }): Promise<Task[]> {
-  const repo = getRepository()
+  const repo = await repository()
   const cutoff = options?.autoArchive ? autoArchiveCutoff(new Date(), autoArchiveWeeks()) : null
   if (cutoff) await repo.archiveCompletedBefore(cutoff)
   return repo.getTasks()
@@ -55,7 +63,7 @@ export async function createTask(data: {
   isDoc?: boolean
   urls?: { url: string; label: string }[]
 }): Promise<Task> {
-  const task = await getRepository().createTask(data)
+  const task = await (await repository()).createTask(data)
   if (data.urls?.length) markLinksChanged()
   return task
 }
@@ -72,15 +80,15 @@ export async function updateTask(
     dueDate: string | null
   }>,
 ): Promise<Task> {
-  return getRepository().updateTask(id, data)
+  return (await repository()).updateTask(id, data)
 }
 
 export async function reorderTasks(orderedIds: string[]): Promise<void> {
-  return getRepository().reorderTasks(orderedIds)
+  return (await repository()).reorderTasks(orderedIds)
 }
 
 export async function deleteTask(id: string): Promise<void> {
-  return getRepository().deleteTask(id)
+  return (await repository()).deleteTask(id)
 }
 
 // shortcut: per-item Promise.allSettled, not bulk SQL; batch per backend if selections reach the hundreds
@@ -101,7 +109,7 @@ export async function updateTasks(
     dueDate: string | null
   }>,
 ): Promise<BulkUpdateResult> {
-  const repo = getRepository()
+  const repo = await repository()
   const results = await Promise.allSettled(ids.map((id) => repo.updateTask(id, data)))
   const succeeded: Task[] = []
   const failedIds: string[] = []
@@ -118,7 +126,7 @@ export interface BulkDeleteResult {
 }
 
 export async function deleteTasks(ids: string[]): Promise<BulkDeleteResult> {
-  const repo = getRepository()
+  const repo = await repository()
   const results = await Promise.allSettled(ids.map((id) => repo.deleteTask(id)))
   const succeededIds: string[] = []
   const failedIds: string[] = []
@@ -133,13 +141,13 @@ export async function addTaskUrl(
   taskId: string,
   data: { url: string; label: string },
 ): Promise<Task> {
-  const task = await getRepository().addTaskUrl(taskId, data)
+  const task = await (await repository()).addTaskUrl(taskId, data)
   markLinksChanged()
   return task
 }
 
 export async function deleteTaskUrl(taskId: string, urlId: string): Promise<Task> {
-  return getRepository().deleteTaskUrl(taskId, urlId)
+  return (await repository()).deleteTaskUrl(taskId, urlId)
 }
 
 export async function updateTaskUrl(
@@ -147,7 +155,7 @@ export async function updateTaskUrl(
   urlId: string,
   data: { url: string; label: string },
 ): Promise<Task> {
-  const task = await getRepository().updateTaskUrl(taskId, urlId, data)
+  const task = await (await repository()).updateTaskUrl(taskId, urlId, data)
   markLinksChanged()
   return task
 }
@@ -157,9 +165,10 @@ export async function setTaskUrlStatus(
   urlId: string,
   status: LinkStatus | null,
 ): Promise<Task> {
+  const repo = await repository()
   // Server Actions take any client value; only these reach the database
   if (status !== null && !isLinkStatus(status)) throw new Error('Invalid link status')
-  return getRepository().setTaskUrlStatus(taskId, urlId, status)
+  return repo.setTaskUrlStatus(taskId, urlId, status)
 }
 
 // Throttled and run in the background on the server, and never throws, so the page can call it
@@ -168,7 +177,7 @@ export async function syncLinkStatuses(): Promise<{
   changes: LinkStatusChange[]
   running: boolean
 }> {
-  return pollLinkSync(getRepository())
+  return pollLinkSync(await repository())
 }
 
 export async function importTasks(
@@ -176,7 +185,8 @@ export async function importTasks(
   overrideAll = false,
   tags: ImportedTag[] = [],
 ): Promise<{ imported: number; tasks: Task[]; tags: Tag[] }> {
+  const repo = await repository()
   // An empty file (e.g. an empty backup) would turn an override into a plain wipe
   if (overrideAll && items.length === 0) throw new Error('Nothing to import: no tasks')
-  return getRepository().importTasks(items, overrideAll, tags)
+  return repo.importTasks(items, overrideAll, tags)
 }

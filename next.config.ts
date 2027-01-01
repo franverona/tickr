@@ -16,7 +16,7 @@ const nextConfig: NextConfig = {
     // which would truncate 100 MB uploads and 20 MB actions before they arrive
     proxyClientMaxBodySize: '110mb',
   },
-  // No login, so block framing. Not uploads: a header here would replace their
+  // Block framing: a framed page could be clicked into deleting tasks. Not uploads: a header here would replace their
   // sandbox CSP, so /api/uploads sets these itself.
   async headers() {
     return [
