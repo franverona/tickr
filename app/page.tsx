@@ -284,14 +284,18 @@ export default function Page() {
     if (due.length === 0) return
 
     function notify() {
-      const n = new Notification(`${due.length} task${due.length === 1 ? '' : 's'} due`, {
-        body: due
-          .slice(0, 5)
-          .map((t) => t.title)
-          .join('\n'),
-        tag: 'tickr-due-reminder',
-      })
-      n.onclick = () => window.focus()
+      try {
+        const n = new Notification(`${due.length} task${due.length === 1 ? '' : 's'} due`, {
+          body: due
+            .slice(0, 5)
+            .map((t) => t.title)
+            .join('\n'),
+          tag: 'tickr-due-reminder',
+        })
+        n.onclick = () => window.focus()
+      } catch {
+        // Android Chrome only allows notifications from a service worker
+      }
       localStorage.setItem(DUE_NOTIFY_STORAGE_KEY, today)
     }
 

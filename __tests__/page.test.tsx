@@ -373,6 +373,27 @@ describe('due reminder', () => {
       vi.unstubAllGlobals()
     }
   })
+
+  it('keeps the page up when the browser refuses to build a notification', async () => {
+    const notification = vi.fn(function () {
+      throw new TypeError('Illegal constructor')
+    })
+    vi.stubGlobal('Notification', Object.assign(notification, { permission: 'granted' }))
+    try {
+      await renderReady([makeTask({ id: 'a', title: 'Alpha', dueDate: '2000-01-01' })])
+      await waitFor(() => expect(notification).toHaveBeenCalled())
+      createTask.mockResolvedValueOnce(makeTask({ id: 'b', title: 'Beta' }))
+
+      const input = await screen.findByRole('textbox', { name: 'Quick add task' })
+      fireEvent.change(input, { target: { value: 'Beta' } })
+      fireEvent.submit(input)
+      expect(await screen.findByRole('heading', { name: 'Beta' })).toBeInTheDocument()
+
+      expect(notification).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
 })
 
 describe('duplicate', () => {
