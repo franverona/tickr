@@ -11,6 +11,8 @@ jobs:
     if: github.event.deployment_status.state == 'success' && github.event.deployment.environment == 'Production'
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      issues: write
     steps:
       - name: Check the live site while logged out
         run: |
@@ -28,3 +30,18 @@ jobs:
           expect '401 ' -X POST -H "Origin: $site" "$site/api/upload"
           # Localhost can skip the login, so a spoofed Host must not. Vercel answers this one itself
           expect '404 ' -H 'Host: localhost' "$site/"
+      # GitHub notifies whoever triggered a run, here vercel[bot], so assign an issue to the owner
+      - name: Alert the owner
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title='Post-deploy check failed'
+          # Only the bot's own issues count: anyone can open one with this title
+          open=$(gh issue list --state open --search "author:app/github-actions in:title \"$title\"" \
+            --json url --jq '.[0].url // empty' || true)
+          [ -z "$open" ] || { echo "Already reported: $open"; exit 0; }
+          gh issue create --title "$title" --assignee "$OWNER" --body "See $RUN_URL"
