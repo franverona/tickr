@@ -124,3 +124,25 @@ it('drops a picked quick-add tag deleted in another tab', async () => {
   await waitFor(() => expect(createTask).toHaveBeenCalled())
   expect(createTask).toHaveBeenLastCalledWith(expect.objectContaining({ tags: [] }))
 })
+
+it.each(['Active', 'Docs'])('turns a trailing URL into a link from the %s tab', async (tab) => {
+  getTasks.mockResolvedValue([makeTask({ id: 'a' }), makeTask({ id: 'd', isDoc: true })])
+  getTags.mockResolvedValue(TAGS)
+  createTask.mockResolvedValueOnce(makeTask({ id: 'b', title: 'Fix login' }))
+  render(<Page />)
+
+  fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^${tab}`) }))
+  const input = await screen.findByRole('textbox', { name: 'Quick add task' })
+  const url = 'https://gitlab.com/g/p/-/merge_requests/42'
+  fireEvent.change(input, { target: { value: `Fix login ${url} #bug` } })
+  fireEvent.submit(input)
+  await waitFor(() => expect(createTask).toHaveBeenCalled())
+  expect(createTask).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      title: 'Fix login',
+      tags: ['bug'],
+      isDoc: tab === 'Docs',
+      urls: [{ url, label: 'MR !42' }],
+    }),
+  )
+})

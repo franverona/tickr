@@ -902,7 +902,7 @@ export default function Page() {
 
   async function handleQuickAdd(e: React.FormEvent) {
     e.preventDefault()
-    const { title, dueDate, tagIds } = parseQuickAdd(quickTitle, undefined, tags)
+    const { title, dueDate, tagIds, urls } = parseQuickAdd(quickTitle, undefined, tags)
     if (!title || isQuickAdding) return
     setIsQuickAdding(true)
     try {
@@ -913,6 +913,7 @@ export default function Page() {
         tags: [...new Set([...tagFilter, ...quickTags, ...tagIds])],
         dueDate,
         isDoc: tab === 'docs',
+        urls,
       })
       setTasks((prev) => [task, ...prev])
       setSelectedTaskId(task.id)
@@ -1658,8 +1659,8 @@ export default function Page() {
                     aria-label="Quick add task"
                     placeholder={
                       tab === 'docs'
-                        ? 'Add a doc and press Enter… (#tag to tag it)'
-                        : 'Add a task and press Enter… (end with !fri to set a due date, #tag to tag it)'
+                        ? 'Add a doc and press Enter… (end with #tag to tag it, a URL to link it)'
+                        : 'Add a task and press Enter… (end with !fri to set a due date, #tag to tag it, a URL to link it)'
                     }
                     className={`border-surface-700 bg-surface-800 text-surface-100 placeholder-surface-500 focus:border-surface-400 block w-full resize-none rounded-lg border px-3 text-sm focus:outline-none ${
                       isQuickFocused

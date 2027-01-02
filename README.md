@@ -19,7 +19,7 @@ Next.js 16, TypeScript, Tailwind CSS v4, and SQLite (default), Postgres, MySQL o
 - Active / Done / Archived tabs; Done and Archived grouped by week, with each Done week's count and median cycle time
 - Docs: notes in their own view, with tags, links and attachments but no due date or done/archived state; convert a task to a doc or back (converting to a doc clears both)
 - Done tasks older than 4 weeks move to Archived on page load (`AUTO_ARCHIVE_WEEKS` changes the weeks, `0` turns it off)
-- Quick add with optional trailing tokens: a due date (`!today`, `!tomorrow`, `!fri`, `!YYYY-MM-DD`) and existing one-word tags (`#bug`)
+- Quick add with optional trailing tokens: a due date (`!today`, `!tomorrow`, `!fri`, `!YYYY-MM-DD`), existing one-word tags (`#bug`) and http(s) URLs, which become links
 - Drag-and-drop reordering, search across the three task tabs (docs are searched separately, from Docs), and bulk actions (including select-all per week and copying the selection as Markdown)
 - Tag filters with task counts; selecting several tags shows only tasks that have all of them. A "Due today / overdue" chip narrows Active to what's due
 - Active tasks sorted manually or by due date (undated last)
