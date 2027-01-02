@@ -28,6 +28,7 @@ import DocIcon from '@/components/DocIcon'
 import CloseIcon from '@/components/CloseIcon'
 import { downloadTask, exportToZip, printTask } from '@/lib/export'
 import { isLoopbackHost } from '@/lib/hosts'
+import { matchesSearch } from '@/lib/search'
 import {
   doneSummary,
   getDueStatus,
@@ -575,18 +576,8 @@ export default function Page() {
 
   const tabTasks = tasks.filter((task) => {
     if (isSearching) {
-      return (
-        // Each section searches its own items
-        task.isDoc === (tab === 'docs') &&
-        // URLs too: Jira keys and MR numbers often only appear there
-        (task.title.toLowerCase().includes(query) ||
-          task.description.toLowerCase().includes(query) ||
-          task.tags.some((id) => tagLabelById.get(id)?.includes(query)) ||
-          task.urls.some(
-            (url) =>
-              url.label.toLowerCase().includes(query) || url.url.toLowerCase().includes(query),
-          ))
-      )
+      // Each section searches its own items
+      return task.isDoc === (tab === 'docs') && matchesSearch(task, query, tagLabelById)
     }
     return taskStatus(task) === tab
   })
@@ -2021,6 +2012,7 @@ export default function Page() {
       {isPaletteOpen && (
         <CommandPalette
           tasks={tasks}
+          tagLabelById={tagLabelById}
           onClose={() => setIsPaletteOpen(false)}
           onNewTask={() => {
             if (tab === 'docs') goToTab(lastTaskTab)
