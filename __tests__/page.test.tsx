@@ -204,6 +204,54 @@ describe('tag filter', () => {
   })
 })
 
+describe('returning to the tab', () => {
+  function returnToTab() {
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+    fireEvent(document, new Event('visibilitychange'))
+  }
+  afterEach(() => vi.restoreAllMocks())
+
+  it('shows a description changed on another device, without auto-archiving', async () => {
+    await renderReady([makeTask({ id: 'a', title: 'Alpha', description: 'Old' })])
+    fireEvent.click(await screen.findByRole('button', { name: /^Alpha/ }))
+    expect(await screen.findByTestId('md-preview')).toHaveTextContent('Old')
+
+    getTasks.mockResolvedValue([makeTask({ id: 'a', title: 'Alpha', description: 'From phone' })])
+    returnToTab()
+
+    await waitFor(() => expect(screen.getByTestId('md-preview')).toHaveTextContent('From phone'))
+    expect(getTasks).toHaveBeenCalledTimes(2)
+    expect(getTasks).toHaveBeenLastCalledWith()
+  })
+
+  it('fetches again when a task changed here while the refetch was running', async () => {
+    const alpha = makeTask({ id: 'a', title: 'Alpha' })
+    await renderReady([alpha])
+    await screen.findByRole('button', { name: /^Alpha/ })
+
+    let resolveStale!: (tasks: Task[]) => void
+    getTasks.mockReturnValueOnce(new Promise<Task[]>((resolve) => (resolveStale = resolve)))
+    returnToTab()
+
+    const beta = makeTask({ id: 'b', title: 'Beta' })
+    createTask.mockResolvedValueOnce(beta)
+    const input = screen.getByRole('textbox', { name: 'Quick add task' })
+    fireEvent.change(input, { target: { value: 'Beta' } })
+    fireEvent.submit(input)
+    await screen.findByRole('button', { name: /^Beta/ })
+
+    let resolveFresh!: (tasks: Task[]) => void
+    getTasks.mockReturnValueOnce(new Promise<Task[]>((resolve) => (resolveFresh = resolve)))
+    resolveStale([alpha])
+    await waitFor(() => expect(getTasks).toHaveBeenCalledTimes(3))
+    expect(screen.getByRole('button', { name: /^Beta/ })).toBeInTheDocument()
+
+    resolveFresh([beta, { ...alpha, title: 'Alpha from phone' }])
+    expect(await screen.findByRole('button', { name: /^Alpha from phone/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^Beta/ })).toBeInTheDocument()
+  })
+})
+
 describe('sort by due date', () => {
   it('orders active tasks by due date, undated last, and remembers the choice', async () => {
     const titles = () =>

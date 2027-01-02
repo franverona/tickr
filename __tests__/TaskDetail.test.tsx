@@ -499,6 +499,40 @@ describe('TaskDetail', () => {
     expect(props.onUpdate).not.toHaveBeenCalled()
   })
 
+  it('ticks a checkbox on the refreshed description, not the one from mount', async () => {
+    const { props, rerender } = renderTaskDetail(makeTask({ description: '- [ ] One' }))
+    const fresh = makeTask({ description: 'From phone\n- [ ] One' })
+    rerender(<TaskDetail {...props} task={fresh} />)
+
+    updateTask.mockResolvedValueOnce(fresh)
+    fireEvent.click(screen.getByRole('checkbox'))
+    expect(updateTask).toHaveBeenCalledWith('task-1', {
+      description: 'From phone\n- [x] One',
+    })
+  })
+
+  it('keeps an unsaved draft on refresh, and takes the refresh in once the draft is undone', () => {
+    const { props, rerender } = renderTaskDetail(makeTask({ description: 'Old' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Edit description' }))
+    const editor = screen.getByTestId('md-editor')
+    fireEvent.change(editor, { target: { value: 'Old, edited' } })
+
+    rerender(<TaskDetail {...props} task={makeTask({ description: 'From phone' })} />)
+    expect(editor).toHaveValue('Old, edited')
+
+    fireEvent.change(editor, { target: { value: 'Old' } })
+    expect(editor).toHaveValue('From phone')
+  })
+
+  it('edits the refreshed title, not the one from mount', () => {
+    const { props, rerender } = renderTaskDetail(makeTask({ title: 'Old title' }))
+    rerender(<TaskDetail {...props} task={makeTask({ title: 'New title' })} />)
+
+    fireEvent.click(screen.getByRole('heading', { name: 'New title' }))
+    fireEvent.blur(screen.getByDisplayValue('New title'))
+    expect(updateTask).not.toHaveBeenCalled()
+  })
+
   it('saves the description immediately when Save is clicked', async () => {
     const task = makeTask()
     const updated = makeTask({ description: 'Finished notes' })
