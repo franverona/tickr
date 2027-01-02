@@ -93,7 +93,7 @@ Needed to serve Tickr under any name besides `localhost`. You sign in with a pas
 1. Serve Tickr over **HTTPS**: the session cookie requires it.
 2. Run `pnpm login:setup` in a terminal. It asks for a password, gives you a key to add to your authenticator app, and prints `AUTH_PASSWORD_HASH` and `AUTH_TOTP_SECRET`. It saves nothing.
 3. Set those two, `ALLOWED_HOSTS` to the site's name, and `SESSION_SECRET` to the output of `openssl rand -base64 32`. Then redeploy or restart.
-4. If the site is public, limit login attempts in front of Tickr, which doesn't count them itself. On Vercel, add the [firewall rule](#vercel) below; elsewhere, limit requests per IP to paths starting with `/login` or `/_next/data/` in your reverse proxy.
+4. If the site is public, limit login attempts in front of Tickr, which doesn't count them itself. On Vercel, add the [firewall rule](#vercel) below; elsewhere, limit requests per IP to paths starting with `/login` or `/_next/data/` in your reverse proxy. There, also cap request bodies at 110 MB for `/api/upload`, 22 MB for `/` (saves and imports) and 1 MB for everything else, and let each IP have only about 5 requests other than GET open at once (an import sends 4 uploads in parallel): Tickr holds each body in memory, even from logged-out visitors.
 
 - **Lost phone or forgotten password:** run `pnpm login:setup` again and replace both values. Whoever can change these variables can get in, so protect your hosting and GitHub accounts with two-factor authentication.
 - **Signing out everywhere:** change any of the three values. Logging out only clears that browser.
