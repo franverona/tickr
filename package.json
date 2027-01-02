@@ -35,7 +35,7 @@
   "dependencies": {
     "@google-cloud/firestore": "^9.4.1",
     "@uiw/react-markdown-preview": "^5.2.1",
-    "@uiw/react-md-editor": "^4.2.11",
+    "@uiw/react-md-editor": "^4.2.12",
     "@vercel/blob": "^3.0.1",
     "better-sqlite3": "^13.2.0",
     "jszip": "^3.10.2",
