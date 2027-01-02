@@ -29,7 +29,7 @@ Next.js 16, TypeScript, Tailwind CSS v4, and SQLite (default), Postgres, MySQL o
 - Due dates with overdue/today/soon badges and a daily browser notification
 - Links per task; Jira, GitLab MR and GitHub PR links show as card badges. Each MR/PR link has a review status (draft, in review, merged, closed): click its icon in the task panel to change it, or set `GITLAB_TOKEN` / `GITHUB_TOKEN` to sync GitLab MRs / GitHub PRs automatically (see `.env.example`)
 - Standup summary: "Copy last 7 days" copies tasks completed in the past 7 days with their MR/PR links (closed ones left out); each Done week also has a Copy button (it follows the tag filter)
-- Command palette (`Cmd/Ctrl+K`), which also switches tabs, toggles the due-date sort and copies the last 7 days, and keyboard shortcuts (`?`)
+- Command palette (`Cmd/Ctrl+K`), which finds tasks and docs by title, description, tag or link (a Jira key or MR number works), switches tabs, toggles the due-date sort and copies the last 7 days, and keyboard shortcuts (`?`)
 - Export/import as ZIP (JSON or CSV, with attachments), across any backend
 
 ## Getting started

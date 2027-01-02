@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import { matchesSearch } from '@/lib/search'
 import type { Task, TaskTab } from '@/lib/types'
 
 interface Command {
@@ -12,6 +13,7 @@ interface Command {
 
 interface CommandPaletteProps {
   tasks: Task[]
+  tagLabelById: Map<string, string>
   onClose: () => void
   onNewTask: () => void
   onNewDoc: () => void
@@ -29,6 +31,7 @@ interface CommandPaletteProps {
 
 export default function CommandPalette({
   tasks,
+  tagLabelById,
   onClose,
   onNewTask,
   onNewDoc,
@@ -82,7 +85,13 @@ export default function CommandPalette({
 
   const q = query.trim().toLowerCase()
   const filteredCommands = q ? commands.filter((c) => c.label.toLowerCase().includes(q)) : commands
-  const taskResults = q ? tasks.filter((t) => t.title.toLowerCase().includes(q)).slice(0, 6) : []
+  const titleMatches = (t: Task) => t.title.toLowerCase().includes(q)
+  const taskResults = q
+    ? tasks
+        .filter((t) => matchesSearch(t, q, tagLabelById))
+        .sort((a, b) => Number(titleMatches(b)) - Number(titleMatches(a)))
+        .slice(0, 6)
+    : []
 
   type Item = { type: 'command'; command: Command } | { type: 'task'; task: Task }
 
