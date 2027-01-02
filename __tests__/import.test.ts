@@ -248,6 +248,7 @@ describe('parseCSVContent', () => {
 describe('processImportZip', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
+    vi.unstubAllEnvs()
   })
 
   it('rejects when an attachment fails to upload', async () => {
@@ -319,7 +320,27 @@ describe('processImportZip', () => {
 
   it('rejects a task file over the size cap', async () => {
     const big = JSON.stringify([{ title: 'T', description: 'x'.repeat(21 * 1024 * 1024) }])
-    await expect(processImportZip(await zipOf({ 'tasks.json': big }))).rejects.toThrow('too large')
+    await expect(processImportZip(await zipOf({ 'tasks.json': big }))).rejects.toThrow(
+      'the limit is 20 MB',
+    )
+  })
+
+  it('on Vercel, rejects over 4.5 MB of task data before uploading', async () => {
+    vi.stubEnv('ON_VERCEL', '1')
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    // 2.4 million characters, 4.8 MB in UTF-8
+    const big = JSON.stringify([{ title: 'T', description: 'é'.repeat(2_400_000) }])
+    const file = await zipOf({ 'tasks.json': big, 'uploads/a.png': 'png' })
+
+    await expect(processImportZip(file)).rejects.toThrow(/limit is 4\.5 MB.*run Tickr on your/)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('accepts 10 MB of task data outside Vercel', async () => {
+    const big = JSON.stringify([{ title: 'T', description: 'x'.repeat(10_000_000) }])
+    const { tasks } = await processImportZip(await zipOf({ 'tasks.json': big }))
+    expect(tasks).toHaveLength(1)
   })
 
   it('reads a backup nested one folder down, as Finder zips it', async () => {

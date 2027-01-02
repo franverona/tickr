@@ -278,6 +278,28 @@ const MAX_ZIP_DATA_FILE_BYTES = 20 * 1024 * 1024
 
 const ZIP_TOO_LARGE = 'ZIP has too many attachments, or they are too large'
 
+// Vercel caps request bodies at 4.5 MB; elsewhere bodySizeLimit (next.config.ts) applies
+function maxImportMB(): number {
+  return process.env.ON_VERCEL ? 4.5 : 20
+}
+
+function dataTooLarge(): string {
+  const message = `The task data in this backup is too large to import here: the limit is ${maxImportMB()} MB. Nothing was imported.`
+  return process.env.ON_VERCEL
+    ? `${message} Instead, run Tickr on your computer with this site's database and Blob settings, and import it there.`
+    : message
+}
+
+function checkImportSize(tasks: ImportedTask[], tags: ImportedTag[]) {
+  // Server Actions send undefined as "$undefined"
+  const body = JSON.stringify([tasks, tags], (_, v) => (v === undefined ? '$undefined' : v))
+  // Both limits count 1024-based MB, so 1000-based ones leave a 5% margin for the action's
+  // encoding and the longer paths of re-uploaded attachments
+  if (new TextEncoder().encode(body).length > maxImportMB() * 1000 * 1000) {
+    throw new ImportError(dataTooLarge())
+  }
+}
+
 // Counts real inflated bytes: a ZIP's declared size can lie. `budget` is shared
 // across entries; a read can overshoot by one 16 KB input block's output.
 interface ZipStream {
@@ -292,6 +314,7 @@ function readZipEntry(
   entry: JSZipObject,
   maxBytes: number,
   budget = { left: Infinity },
+  tooLarge = ZIP_TOO_LARGE,
 ): Promise<Uint8Array<ArrayBuffer>> {
   return new Promise((resolve, reject) => {
     const chunks: Uint8Array[] = []
@@ -307,7 +330,7 @@ function readZipEntry(
         budget.left -= chunk.length
         if (size > maxBytes || budget.left < 0) {
           stream.pause()
-          reject(new ImportError(ZIP_TOO_LARGE))
+          reject(new ImportError(tooLarge))
           return
         }
         chunks.push(chunk)
@@ -327,7 +350,8 @@ function readZipEntry(
 }
 
 async function readZipText(entry: JSZipObject): Promise<string> {
-  return new TextDecoder().decode(await readZipEntry(entry, MAX_ZIP_DATA_FILE_BYTES))
+  const data = await readZipEntry(entry, MAX_ZIP_DATA_FILE_BYTES, undefined, dataTooLarge())
+  return new TextDecoder().decode(data)
 }
 
 export async function processImportZip(
@@ -353,6 +377,11 @@ export async function processImportZip(
   } else {
     tasks = parseCSVContent(await readZipText(csvFile!))
   }
+
+  // Absent from ZIPs made before tags.json existed
+  const tagsFile = root.file('tags.json')
+  const tags = tagsFile ? parseTagsContent(await readZipText(tagsFile)) : []
+  checkImportSize(tasks, tags)
 
   // Upload attachments from uploads/ and build old-filename → new-url mapping
   const imageMapping = new Map<string, string>()
@@ -411,10 +440,6 @@ export async function processImportZip(
       }),
     }))
   }
-
-  // Absent from ZIPs made before tags.json existed
-  const tagsFile = root.file('tags.json')
-  const tags = tagsFile ? parseTagsContent(await readZipText(tagsFile)) : []
 
   return { tasks, tags }
 }

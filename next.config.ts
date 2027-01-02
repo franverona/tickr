@@ -5,6 +5,8 @@ const nextConfig: NextConfig = {
   // Don't let `next dev` generate AGENTS.md; CLAUDE.md carries the Next.js guidance.
   // Both are needed: each writes its own block to the file.
   agentRules: false,
+  // Inlined into the browser bundle, which can't read VERCEL itself
+  env: { ON_VERCEL: process.env.VERCEL ? '1' : '' },
   experimental: {
     agentUpgrade: false,
     serverActions: {
