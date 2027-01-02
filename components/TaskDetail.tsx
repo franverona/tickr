@@ -378,6 +378,7 @@ export default function TaskDetail({
   const autoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const lastSavedDescRef = useRef(task.description)
   const descriptionDraftRef = useRef(task.description)
+  const seenDescRef = useRef(task.description)
   // Set once the task is deleted, so no pending save runs on it afterwards
   const deletedRef = useRef(false)
   // The unmount flush runs after the last render, so it needs that render's callbacks,
@@ -921,6 +922,18 @@ export default function TaskDetail({
     descriptionDraftRef.current = descriptionDraft
   }, [descriptionDraft])
 
+  // Takes in a description changed elsewhere, unless there's an unsaved draft. Runs on every
+  // render, so one held back by a draft is still taken in once that draft is gone
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (task.description === seenDescRef.current) return
+    if (descriptionDraftRef.current !== lastSavedDescRef.current) return
+    seenDescRef.current = task.description
+    lastSavedDescRef.current = task.description
+    descriptionDraftRef.current = task.description
+    setDescriptionDraft(task.description)
+  })
+
   useEffect(() => {
     // A reload or tab close doesn't unmount, so the flush below never runs and
     // a save started now would be cancelled with the page: warn instead.
@@ -974,8 +987,8 @@ export default function TaskDetail({
       const updated = await updateTask(task.id, { description })
       // A newer toggle went out meanwhile: its response carries both changes
       if (descriptionDraftRef.current !== description) return
-      // The draft only initializes at mount, so without this the next edit
-      // starts from the old text and autosaves over this change.
+      // Without this the next edit starts from the old text and autosaves over
+      // this change.
       lastSavedDescRef.current = updated.description
       descriptionDraftRef.current = updated.description
       setDescriptionDraft(updated.description)
@@ -1165,7 +1178,10 @@ export default function TaskDetail({
           />
         ) : (
           <h2
-            onClick={() => setIsEditingTitle(true)}
+            onClick={() => {
+              setTitleDraft(task.title)
+              setIsEditingTitle(true)
+            }}
             title={task.title}
             className={`group hover:text-surface-300 flex min-w-0 flex-1 cursor-text items-center gap-1.5 transition-colors ${
               task.completed ? 'text-surface-300' : 'text-surface-100'

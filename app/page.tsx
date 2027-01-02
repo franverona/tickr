@@ -1,6 +1,6 @@
 'use client'
 
-import { Fragment, useState, useEffect, useRef } from 'react'
+import { Fragment, useCallback, useState, useEffect, useRef } from 'react'
 import type { Tag, Task, TaskTab } from '@/lib/types'
 import {
   getTasks,
@@ -102,7 +102,13 @@ function gridColumns(el: Element): number {
 }
 
 export default function Page() {
-  const [tasks, setTasks] = useState<Task[]>([])
+  const [tasks, setTasksState] = useState<Task[]>([])
+  // Counts local changes, so a refetch can tell its result is out of date
+  const tasksVersionRef = useRef(0)
+  const setTasks = useCallback((update: React.SetStateAction<Task[]>) => {
+    tasksVersionRef.current++
+    setTasksState(update)
+  }, [])
   const [tags, setTags] = useState<Tag[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
@@ -171,7 +177,27 @@ export default function Page() {
       })
       // isLoading stays true, so nothing treats the list as empty
       .catch(() => setLoadError(true))
-  }, [])
+  }, [setTasks])
+
+  // Tasks may have changed in another tab or device. Saving a description sends the whole
+  // text, so working on an old copy would overwrite the newer one
+  useEffect(() => {
+    if (isLoading) return
+    function refreshTasks() {
+      if (document.visibilityState !== 'visible') return
+      const version = tasksVersionRef.current
+      getTasks()
+        .then((t) => {
+          if (version !== tasksVersionRef.current) return refreshTasks()
+          // A drag in progress holds positions in the old list: its drop is ignored
+          dragSrcIdxRef.current = null
+          setTasksState(t)
+        })
+        .catch(() => {})
+    }
+    document.addEventListener('visibilitychange', refreshTasks)
+    return () => document.removeEventListener('visibilitychange', refreshTasks)
+  }, [isLoading])
 
   // A filter or quick-add tag deleted in another tab would make every quick add fail
   useEffect(() => {
@@ -511,7 +537,7 @@ export default function Page() {
       clearTimeout(timer)
       document.removeEventListener('visibilitychange', sync)
     }
-  }, [isLoading, selectedTaskId, selectedLinks])
+  }, [isLoading, selectedTaskId, selectedLinks, setTasks])
 
   const query = searchQuery.trim().toLowerCase()
   const tagLabelById = new Map(tags.map((t) => [t.id, t.label.toLowerCase()]))
