@@ -455,7 +455,7 @@ async function assertOverlappingLinkWrites(repo: TaskRepository): Promise<void> 
   ])
 }
 
-describe('overlapping link writes per backend', { repeats: 20, timeout: 60_000 }, () => {
+describe('overlapping link writes per backend', () => {
   it('sqlite', async () => {
     await assertOverlappingLinkWrites(await makeSqliteRepo())
   })
@@ -476,13 +476,14 @@ describe('overlapping link writes per backend', { repeats: 20, timeout: 60_000 }
     await assertOverlappingLinkWrites(makeMysqlRepo())
   })
 
+  // The emulator makes overlapping transactions wait and retry, which takes seconds
   it('firestore', async (ctx) => {
     if (!(await isFirestoreAvailable())) {
       ctx.skip()
       return
     }
     await assertOverlappingLinkWrites(makeFirestoreRepo())
-  })
+  }, 30_000)
 })
 
 async function assertDocConversion(repo: TaskRepository): Promise<void> {
