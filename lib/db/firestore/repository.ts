@@ -328,14 +328,19 @@ export class FirestoreTaskRepository implements TaskRepository {
     return docToTask(updated)
   }
 
-  async setTaskUrlStatus(taskId: string, urlId: string, status: LinkStatus | null): Promise<Task> {
+  async setTaskUrlStatus(
+    taskId: string,
+    urlId: string,
+    status: LinkStatus | null,
+    expectedUrl?: string,
+  ): Promise<Task> {
     await this.ready()
     const ref = this.tasksCol.doc(taskId)
     const current = await ref.get()
     if (!current.exists) throw new Error(`Task ${taskId} not found`)
     const currentData = current.data() as FirestoreTaskDoc
     const urls = currentData.urls.map((u) => {
-      if (u.id !== urlId) return u
+      if (u.id !== urlId || (expectedUrl !== undefined && u.url !== expectedUrl)) return u
       // Left out, not stored as undefined: Firestore rejects undefined fields
       return status ? { ...u, status } : { id: u.id, url: u.url, label: u.label }
     })

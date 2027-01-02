@@ -84,7 +84,13 @@ export interface TaskRepository {
   addTaskUrl(taskId: string, data: { url: string; label: string }): Promise<Task>
   deleteTaskUrl(taskId: string, urlId: string): Promise<Task>
   updateTaskUrl(taskId: string, urlId: string, data: { url: string; label: string }): Promise<Task>
-  setTaskUrlStatus(taskId: string, urlId: string, status: LinkStatus | null): Promise<Task>
+  // With `expectedUrl`, a link whose URL is no longer that one keeps its status
+  setTaskUrlStatus(
+    taskId: string,
+    urlId: string,
+    status: LinkStatus | null,
+    expectedUrl?: string,
+  ): Promise<Task>
 
   importTasks(
     items: ImportedTask[],

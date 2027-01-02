@@ -426,15 +426,18 @@ export function createSqlTaskRepository<Bool>(
       taskId: string,
       urlId: string,
       status: LinkStatus | null,
+      expectedUrl?: string,
     ): Promise<Task> {
-      return changeTaskUrls(taskId, (trx) =>
-        trx
+      return changeTaskUrls(taskId, (trx) => {
+        const update = trx
           .updateTable('task_urls')
           .set({ status })
           .where('id', '=', urlId)
           .where('task_id', '=', taskId)
-          .execute(),
-      )
+        return (
+          expectedUrl === undefined ? update : update.where('url', '=', expectedUrl)
+        ).execute()
+      })
     },
 
     async importTasks(
