@@ -294,16 +294,25 @@ export class FirestoreTaskRepository implements TaskRepository {
     return docToTask(updated)
   }
 
-  async deleteTaskUrl(taskId: string, urlId: string): Promise<Task> {
-    await this.ready()
+  // The transaction keeps a link written meanwhile. Firestore may run `change` more than once.
+  private async changeTaskUrls(
+    taskId: string,
+    change: (urls: TaskUrl[]) => TaskUrl[],
+  ): Promise<Task> {
+    const db = await this.ready()
     const ref = this.tasksCol.doc(taskId)
-    const current = await ref.get()
-    if (!current.exists) throw new Error(`Task ${taskId} not found`)
-    const currentData = current.data() as FirestoreTaskDoc
-    const urls = currentData.urls.filter((u) => u.id !== urlId)
-    await ref.update({ urls, updatedAt: new Date().toISOString() })
+    await db.runTransaction(async (tx) => {
+      const current = await tx.get(ref)
+      if (!current.exists) throw new Error(`Task ${taskId} not found`)
+      const { urls } = current.data() as FirestoreTaskDoc
+      tx.update(ref, { urls: change(urls), updatedAt: new Date().toISOString() })
+    })
     const updated = await ref.get()
     return docToTask(updated)
+  }
+
+  async deleteTaskUrl(taskId: string, urlId: string): Promise<Task> {
+    return this.changeTaskUrls(taskId, (urls) => urls.filter((u) => u.id !== urlId))
   }
 
   async updateTaskUrl(
@@ -311,21 +320,15 @@ export class FirestoreTaskRepository implements TaskRepository {
     urlId: string,
     data: { url: string; label: string },
   ): Promise<Task> {
-    await this.ready()
-    const ref = this.tasksCol.doc(taskId)
-    const current = await ref.get()
-    if (!current.exists) throw new Error(`Task ${taskId} not found`)
-    const currentData = current.data() as FirestoreTaskDoc
     const url = data.url.trim()
     const label = data.label.trim()
-    const urls = currentData.urls.map((u) => {
-      if (u.id !== urlId) return u
-      // A new URL is a different MR: its old merged/closed status would stop the sync checking it
-      return u.url === url ? { ...u, label } : { id: u.id, url, label }
-    })
-    await ref.update({ urls, updatedAt: new Date().toISOString() })
-    const updated = await ref.get()
-    return docToTask(updated)
+    return this.changeTaskUrls(taskId, (urls) =>
+      urls.map((u) => {
+        if (u.id !== urlId) return u
+        // A new URL is a different MR: its old merged/closed status would stop the sync checking it
+        return u.url === url ? { ...u, label } : { id: u.id, url, label }
+      }),
+    )
   }
 
   async setTaskUrlStatus(
@@ -334,19 +337,13 @@ export class FirestoreTaskRepository implements TaskRepository {
     status: LinkStatus | null,
     expectedUrl?: string,
   ): Promise<Task> {
-    await this.ready()
-    const ref = this.tasksCol.doc(taskId)
-    const current = await ref.get()
-    if (!current.exists) throw new Error(`Task ${taskId} not found`)
-    const currentData = current.data() as FirestoreTaskDoc
-    const urls = currentData.urls.map((u) => {
-      if (u.id !== urlId || (expectedUrl !== undefined && u.url !== expectedUrl)) return u
-      // Left out, not stored as undefined: Firestore rejects undefined fields
-      return status ? { ...u, status } : { id: u.id, url: u.url, label: u.label }
-    })
-    await ref.update({ urls, updatedAt: new Date().toISOString() })
-    const updated = await ref.get()
-    return docToTask(updated)
+    return this.changeTaskUrls(taskId, (urls) =>
+      urls.map((u) => {
+        if (u.id !== urlId || (expectedUrl !== undefined && u.url !== expectedUrl)) return u
+        // Left out, not stored as undefined: Firestore rejects undefined fields
+        return status ? { ...u, status } : { id: u.id, url: u.url, label: u.label }
+      }),
+    )
   }
 
   async importTasks(
