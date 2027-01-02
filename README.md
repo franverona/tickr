@@ -17,12 +17,13 @@ Next.js 16, TypeScript, Tailwind CSS v4, and SQLite (default), Postgres, MySQL o
 ## Features
 
 - Active / Done / Archived tabs; Done and Archived grouped by week, with each Done week's count and median cycle time
+- Docs: notes in their own view, with tags, links and attachments but no due date or done/archived state; convert a task to a doc or back (converting to a doc clears both)
 - Done tasks older than 4 weeks move to Archived on page load (`AUTO_ARCHIVE_WEEKS` changes the weeks, `0` turns it off)
 - Quick add with optional trailing tokens: a due date (`!today`, `!tomorrow`, `!fri`, `!YYYY-MM-DD`) and existing one-word tags (`#bug`)
-- Drag-and-drop reordering, search across tabs, and bulk actions (including select-all per week and copying the selection as Markdown)
+- Drag-and-drop reordering, search across the three task tabs (docs are searched separately, from Docs), and bulk actions (including select-all per week and copying the selection as Markdown)
 - Tag filters with task counts; selecting several tags shows only tasks that have all of them. A "Due today / overdue" chip narrows Active to what's due
 - Active tasks sorted manually or by due date (undated last)
-- Context menu to duplicate a task, copy it as Markdown or set a quick due date (also in bulk); Undo in the toast after completing or archiving
+- Context menu (right-click) to duplicate a task or doc, copy it as Markdown, download it as Markdown or HTML, print it or save it as PDF; quick due dates for active tasks (also in bulk); Undo in the toast after completing or archiving
 - Markdown descriptions with clickable checklists (progress shown on cards), rich paste, CSV-to-table, and `:emoji`, `@mention` and `/snippet` autocomplete; mentioned tasks show as preview cards (state, tags, due date)
 - Attachments: images and videos inline and resizable, images downloadable from a hover button; PDF, text, Markdown, CSV, JSON and ZIP as links (up to 100 MB)
 - Due dates with overdue/today/soon badges and a daily browser notification
