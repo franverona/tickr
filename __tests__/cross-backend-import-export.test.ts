@@ -433,6 +433,59 @@ describe('link status per backend', () => {
   })
 })
 
+async function assertOverlappingLinkWrites(repo: TaskRepository): Promise<void> {
+  await repo.importTasks([], true)
+  const task = await repo.createTask({ title: 'T', description: '', tags: [], urls: SEED_LINKS })
+  const [synced, edited, deleted, ...untouched] = task.urls
+
+  await Promise.all([
+    repo.setTaskUrlStatus(task.id, synced.id, 'merged', synced.url),
+    repo.addTaskUrl(task.id, { url: 'https://example.com/new', label: 'New' }),
+    repo.updateTaskUrl(task.id, edited.id, { url: edited.url, label: 'Renamed' }),
+    repo.deleteTaskUrl(task.id, deleted.id),
+  ])
+
+  const [stored] = await repo.getTasks()
+  // Sorted: SQL orders by created_at, which the new link can share with the others
+  expect(stored.urls.sort((a, b) => a.url.localeCompare(b.url))).toEqual([
+    { ...synced, status: 'merged' },
+    { ...edited, label: 'Renamed' },
+    ...untouched,
+    { id: expect.any(String), url: 'https://example.com/new', label: 'New' },
+  ])
+}
+
+describe('overlapping link writes per backend', () => {
+  it('sqlite', async () => {
+    await assertOverlappingLinkWrites(await makeSqliteRepo())
+  })
+
+  it('postgres', async (ctx) => {
+    if (!(await isPostgresAvailable())) {
+      ctx.skip()
+      return
+    }
+    await assertOverlappingLinkWrites(makePostgresRepo())
+  })
+
+  it('mysql', async (ctx) => {
+    if (!(await isMysqlAvailable())) {
+      ctx.skip()
+      return
+    }
+    await assertOverlappingLinkWrites(makeMysqlRepo())
+  })
+
+  // The emulator makes overlapping transactions wait and retry, which takes seconds
+  it('firestore', async (ctx) => {
+    if (!(await isFirestoreAvailable())) {
+      ctx.skip()
+      return
+    }
+    await assertOverlappingLinkWrites(makeFirestoreRepo())
+  }, 30_000)
+})
+
 async function assertDocConversion(repo: TaskRepository): Promise<void> {
   await repo.importTasks([], true)
   const task = await repo.createTask({
