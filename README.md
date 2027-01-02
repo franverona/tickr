@@ -103,6 +103,8 @@ Needed to serve Tickr under any name besides `localhost`. You sign in with a pas
 
 ### Vercel
 
+Set `DB_TYPE` to `postgres`, `mysql` or `firestore`, with its variables from [Database](#database), in the project's environment variables. The default, SQLite, can't work there: Vercel keeps no files on disk.
+
 `vercel.json` runs the server in Paris (`cdg1`); change it to the region closest to your database. Once the repository is connected (`vercel git connect`), merging to `main` deploys; other branches don't. After each deploy, `.github/workflows/post-deploy.yml` checks that the live site refuses logged-out visitors, and assigns you an issue if the check fails; change its `site` to your own. It only runs if **deployment_status Events** is on in the project's Git settings, which new projects have off.
 
 Limit login attempts to 20 requests per IP every 10 minutes (a login takes about 3). The free plan includes one such rule:
