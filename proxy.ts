@@ -73,10 +73,17 @@ function logout(request: NextRequest): NextResponse {
   return response
 }
 
+// Browsers fetch the manifest and its icons without cookies
+const PUBLIC_FILES = [
+  '/icon.svg',
+  '/favicon.ico',
+  '/manifest.webmanifest',
+  '/apple-icon.png',
+  '/icon-512.png',
+]
+
 function isPublicAsset(pathname: string): boolean {
-  return (
-    pathname === '/icon.svg' || pathname === '/favicon.ico' || pathname.startsWith('/_next/static/')
-  )
+  return PUBLIC_FILES.includes(pathname) || pathname.startsWith('/_next/static/')
 }
 
 // No matcher: the JS chunks name the Server Actions, whose POSTs can go to any path.

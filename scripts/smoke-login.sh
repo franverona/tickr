@@ -47,6 +47,9 @@ expect '303 /login' "$u/uploads/a.png"
 host=localhost expect '303 /login' "$u/"
 expect '200 ' "$u/login"
 expect '200 ' "$u/icon.svg"
+for path in manifest.webmanifest apple-icon.png icon-512.png; do
+  expect '200 ' "$u/$path"
+done
 expect '401 ' -X POST -H 'Next-Action: x' "$u/"
 expect '401 ' -X POST -H 'Next-Action: x' "$u/login"
 expect '401 ' -X POST -H "$origin" "$u/api/upload"
