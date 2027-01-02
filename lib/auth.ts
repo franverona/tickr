@@ -73,8 +73,8 @@ export function verifyTotp(secret: string, code: string, now = Date.now()): bool
   })
 }
 
-// The code goes first: without the phone a password can't even be tried, so guessing isn't
-// practical without a rate limit, and bots don't spend the CPU that hashing takes
+// The code goes first, so bots don't spend the CPU that hashing takes. Nothing here limits
+// attempts: a public site needs a rate limit in front (see Login in the README)
 export async function verifyLogin(
   config: AuthConfig,
   password: unknown,
