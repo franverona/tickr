@@ -101,6 +101,7 @@ Needed to serve Tickr under any name besides `localhost`. You sign in with a pas
 - **Code rejected:** check that the phone's clock is set automatically.
 - **Locked with a 403:** an allowed host with a missing or malformed value is refused rather than served without a login.
 - Once the values are set, `localhost` needs the login too.
+- **On a phone:** open the site and choose **Add to Home Screen** (Safari's share menu, Chrome's menu) to use Tickr as an app.
 
 ### Vercel
 

@@ -8,6 +8,7 @@ import {
   totpCode,
   type AuthConfig,
 } from '../lib/auth'
+import manifest from '../app/manifest'
 import { proxy } from '../proxy'
 
 const HOST = 'tickr.test'
@@ -125,6 +126,14 @@ describe('with a login', () => {
   it('serves the login page and its assets', async () => {
     for (const path of ['/login', '/icon.svg', '/favicon.ico', '/_next/static/chunks/a.js']) {
       expect(passes(await send(path))).toBe(true)
+    }
+  })
+
+  it('serves the manifest and its icons, and nothing under or next to them', async () => {
+    for (const path of ['/manifest.webmanifest', ...manifest().icons!.map(({ src }) => src)]) {
+      expect(passes(await send(path))).toBe(true)
+      expect(redirectOf(await send(`${path}/x`))).toBe('/login')
+      expect(redirectOf(await send(`${path}x`))).toBe('/login')
     }
   })
 
