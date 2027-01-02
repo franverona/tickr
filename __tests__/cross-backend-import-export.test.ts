@@ -446,7 +446,8 @@ async function assertOverlappingLinkWrites(repo: TaskRepository): Promise<void> 
   ])
 
   const [stored] = await repo.getTasks()
-  expect(stored.urls).toEqual([
+  // Sorted: SQL orders by created_at, which the new link can share with the others
+  expect(stored.urls.sort((a, b) => a.url.localeCompare(b.url))).toEqual([
     { ...synced, status: 'merged' },
     { ...edited, label: 'Renamed' },
     ...untouched,
