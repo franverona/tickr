@@ -200,6 +200,18 @@ describe('runLinkSync', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 
+  it('does not save or report a status for a link edited mid-sync', async () => {
+    const t = await taskWithLinks([`${GL}/acme/app/-/merge_requests/1`])
+    const url = `${GL}/acme/app/-/merge_requests/2`
+    fetchMock.mockImplementationOnce(async () => {
+      await repo.updateTaskUrl(t.id, t.urls[0].id, { url, label: '' })
+      return new Response(JSON.stringify([{ iid: 1, state: 'merged' }]))
+    })
+    expect(await runLinkSync(repo)).toEqual([])
+    const [saved] = await repo.getTasks()
+    expect(saved.urls).toEqual([{ id: t.urls[0].id, url, label: '' }])
+  })
+
   it('uses a sub-path GITLAB_URL for the API', async () => {
     vi.stubEnv('GITLAB_URL', 'https://host.example/gitlab/')
     await taskWithLinks(['https://host.example/gitlab/acme/app/-/merge_requests/1'])

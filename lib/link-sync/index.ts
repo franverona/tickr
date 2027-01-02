@@ -136,7 +136,9 @@ export async function runLinkSync(repo: TaskRepository): Promise<LinkStatusChang
         const status = items.find((i) => i.id === id)?.status
         if (status === undefined || status === (link.status ?? null)) continue
         try {
-          await repo.setTaskUrlStatus(task.id, link.id, status)
+          const saved = await repo.setTaskUrlStatus(task.id, link.id, status, link.url)
+          // The link was edited or deleted while the sync ran, so the status wasn't saved
+          if (saved.urls.find((u) => u.id === link.id)?.url !== link.url) continue
           changes.push({ taskId: task.id, urlId: link.id, status })
         } catch (err) {
           // The task was deleted (e.g. in another tab) while the sync ran

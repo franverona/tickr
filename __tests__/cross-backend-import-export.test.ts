@@ -396,6 +396,11 @@ async function assertLinkStatus(repo: TaskRepository): Promise<void> {
   expect(updated.urls[0].status).toBe('merged')
   updated = await repo.updateTaskUrl(task.id, first.id, { url: `${first.url}-next`, label: 'X' })
   expect(updated.urls[0]).toEqual({ id: first.id, url: `${first.url}-next`, label: 'X' })
+
+  updated = await repo.setTaskUrlStatus(task.id, first.id, 'merged', first.url)
+  expect(updated.urls[0].status).toBeUndefined()
+  updated = await repo.setTaskUrlStatus(task.id, first.id, 'merged', `${first.url}-next`)
+  expect(updated.urls[0].status).toBe('merged')
 }
 
 describe('link status per backend', () => {
