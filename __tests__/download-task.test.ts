@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { downloadTask, printTask } from '../lib/export'
 import type { Task } from '../lib/types'
 
@@ -19,7 +19,7 @@ const task: Task = {
   urls: [],
 }
 
-async function download(format: 'md' | 'html') {
+async function download(format: 'md' | 'html', description = task.description) {
   let blob: Blob | undefined
   URL.createObjectURL = vi.fn((b: Blob) => ((blob = b), 'blob:x'))
   URL.revokeObjectURL = vi.fn()
@@ -29,12 +29,16 @@ async function download(format: 'md' | 'html') {
   ) {
     filename = this.download
   })
-  await downloadTask(task, [{ id: 'wip', label: 'WIP', color: '' }], format)
+  await downloadTask({ ...task, description }, [{ id: 'wip', label: 'WIP', color: '' }], format)
   return { filename, text: await blob!.text() }
 }
 
 describe('downloadTask', () => {
-  afterEach(() => vi.restoreAllMocks())
+  beforeEach(() => vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline'))))
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
 
   it('downloads Markdown with absolute upload URLs', async () => {
     const { filename, text } = await download('md')
@@ -54,6 +58,43 @@ describe('downloadTask', () => {
     expect(text).not.toContain('<script>')
   })
 
+  it('embeds only uploaded images in HTML, and keeps the link of one that fails', async () => {
+    const origin = window.location.origin
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.endsWith('/a.png')) {
+        const res = new Response('png', { headers: { 'Content-Type': 'image/png' } })
+        // jsdom's FileReader only takes jsdom's Blob
+        res.blob = async () => new Blob(['png'], { type: 'image/png' })
+        return res
+      }
+      if (url.endsWith('/expired.png')) {
+        return new Response('login', { headers: { 'Content-Type': 'text/html' } })
+      }
+      return new Response(null, { status: 404 })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const { text } = await download(
+      'html',
+      [
+        '![a](/uploads/a.png)',
+        '![b](/uploads/expired.png)',
+        '![c](/uploads/gone.png)',
+        '![d](https://example.com/uploads/d.png)',
+        '<video src="/uploads/e.mp4" controls></video>',
+        '[f](/uploads/f.pdf)',
+      ].join('\n\n'),
+    )
+    expect(text).toMatch(/^<!DOCTYPE html>/)
+    expect(text).toContain(`src="data:image/png;base64,${btoa('png')}"`)
+    expect(text).not.toContain('/uploads/a.png')
+    expect(text).toContain(`src="${origin}/uploads/expired.png"`)
+    expect(text).toContain(`src="${origin}/uploads/gone.png"`)
+    expect(text).toContain('src="https://example.com/uploads/d.png"')
+    expect(text).toContain(`src="${origin}/uploads/e.mp4"`)
+    expect(text).toContain(`href="${origin}/uploads/f.pdf"`)
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+  })
+
   it('prints through a hidden iframe and restores the page title', async () => {
     document.title = 'Tickr'
     const appendChild = vi.spyOn(document.body, 'appendChild')
@@ -68,6 +109,7 @@ describe('downloadTask', () => {
     await printTask(task, [])
     const iframe = document.querySelector('iframe')!
     expect(iframe.srcdoc).toContain(`src="${window.location.origin}/uploads/a.png"`)
+    expect(fetch).not.toHaveBeenCalled()
     expect(print).toHaveBeenCalled()
     expect(document.title).toBe(task.title)
     iframe.contentWindow!.dispatchEvent(new Event('afterprint'))
