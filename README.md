@@ -93,6 +93,7 @@ Needed to serve Tickr under any name besides `localhost`. You sign in with a pas
 1. Serve Tickr over **HTTPS**: the session cookie requires it.
 2. Run `pnpm login:setup` in a terminal. It asks for a password, gives you a key to add to your authenticator app, and prints `AUTH_PASSWORD_HASH` and `AUTH_TOTP_SECRET`. It saves nothing.
 3. Set those two, `ALLOWED_HOSTS` to the site's name, and `SESSION_SECRET` to the output of `openssl rand -base64 32`. Then redeploy or restart.
+4. If the site is public, limit login attempts in front of Tickr, which doesn't count them itself. On Vercel, add the [firewall rule](#vercel) below; elsewhere, limit requests per IP to paths starting with `/login` or `/_next/data/` in your reverse proxy.
 
 - **Lost phone or forgotten password:** run `pnpm login:setup` again and replace both values. Whoever can change these variables can get in, so protect your hosting and GitHub accounts with two-factor authentication.
 - **Signing out everywhere:** change any of the three values. Logging out only clears that browser.
@@ -103,6 +104,18 @@ Needed to serve Tickr under any name besides `localhost`. You sign in with a pas
 ### Vercel
 
 `vercel.json` runs the server in Paris (`cdg1`); change it to the region closest to your database. Once the repository is connected (`vercel git connect`), merging to `main` deploys; other branches don't. After each deploy, `.github/workflows/post-deploy.yml` checks that the live site refuses logged-out visitors; change its `site` to your own. It only runs if **deployment_status Events** is on in the project's Git settings, which new projects have off.
+
+Limit login attempts to 20 requests per IP every 10 minutes (a login takes about 3). The free plan includes one such rule:
+
+```bash
+vercel firewall rules add "Limit login attempts" --project <name> \
+  --condition '{"type":"path","op":"pre","value":"/login"}' --or \
+  --condition '{"type":"path","op":"pre","value":"/_next/data/"}' \
+  --action rate_limit --rate-limit-window 600 --rate-limit-requests 20 --yes
+vercel firewall publish --project <name>
+```
+
+Keep both paths: a request to `/_next/data/<id>/login.json` also reaches the login.
 
 Uploads need a private Blob store, since Vercel keeps no files on disk:
 
