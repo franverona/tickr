@@ -49,6 +49,7 @@ export default function CreateTaskModal({
     description.trim() !== '' ||
     selectedTags.length > 0 ||
     links.length > 0 ||
+    urlDraft.trim() !== '' ||
     dueDate !== ''
 
   function requestClose() {
@@ -56,11 +57,15 @@ export default function CreateTaskModal({
     else onClose()
   }
 
-  function handleAddLink() {
+  function linksWithDraft(): DraftLink[] {
     const url = urlDraft.trim()
-    if (!url) return
-    const label = urlLabelDraft.trim() || suggestLabel(url) || url
-    setLinks((prev) => [...prev, { url, label }])
+    if (!url) return links
+    return [...links, { url, label: urlLabelDraft.trim() || suggestLabel(url) || url }]
+  }
+
+  function handleAddLink() {
+    if (!urlDraft.trim()) return
+    setLinks(linksWithDraft())
     setUrlDraft('')
     setUrlLabelDraft('')
   }
@@ -99,7 +104,7 @@ export default function CreateTaskModal({
         tags: selectedTags,
         dueDate: dueDate || null,
         isDoc,
-        urls: links,
+        urls: linksWithDraft(),
       })
       onCreated(task)
     } catch {

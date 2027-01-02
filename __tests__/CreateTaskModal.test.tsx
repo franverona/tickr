@@ -176,4 +176,55 @@ describe('CreateTaskModal', () => {
     expect(onClose).not.toHaveBeenCalled()
     expect(screen.getByText('Discard this task?')).toBeInTheDocument()
   })
+
+  it('submits a typed link that was never added, and keeps it for a retry if creating fails', async () => {
+    createTask.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(makeTask())
+    const onCreated = vi.fn()
+    render(
+      <CreateTaskModal
+        tags={[]}
+        onCreated={onCreated}
+        onClose={() => {}}
+        onTagCreated={() => {}}
+      />,
+    )
+    const urlInput = screen.getByPlaceholderText('https://…')
+    const labelInput = screen.getByPlaceholderText('Label')
+    fireEvent.change(screen.getByPlaceholderText('Task title'), { target: { value: 'Write docs' } })
+    fireEvent.change(urlInput, { target: { value: 'https://example.com/added' } })
+    fireEvent.change(labelInput, { target: { value: 'Added' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+    fireEvent.change(urlInput, { target: { value: ' https://example.com/typed ' } })
+    fireEvent.change(labelInput, { target: { value: ' Typed ' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Create Task' }))
+
+    await screen.findByText(/Failed to create task/)
+    expect(urlInput).toHaveValue(' https://example.com/typed ')
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Create Task' }))
+    await vi.waitFor(() => expect(onCreated).toHaveBeenCalled())
+
+    const urls = [
+      { url: 'https://example.com/added', label: 'Added' },
+      { url: 'https://example.com/typed', label: 'Typed' },
+    ]
+    expect(createTask).toHaveBeenCalledTimes(2)
+    expect(createTask).toHaveBeenNthCalledWith(1, expect.objectContaining({ urls }))
+    expect(createTask).toHaveBeenNthCalledWith(2, expect.objectContaining({ urls }))
+  })
+
+  it('asks for confirmation when the only unsaved content is a link that was never added', () => {
+    const onClose = vi.fn()
+    render(
+      <CreateTaskModal tags={[]} onCreated={() => {}} onClose={onClose} onTagCreated={() => {}} />,
+    )
+    fireEvent.change(screen.getByPlaceholderText('https://…'), {
+      target: { value: 'https://example.com' },
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+
+    expect(onClose).not.toHaveBeenCalled()
+    expect(screen.getByText('Discard this task?')).toBeInTheDocument()
+  })
 })
