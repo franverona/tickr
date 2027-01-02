@@ -120,13 +120,18 @@ describe('parseQuickAdd', () => {
     ['Ship it !wed', 'Ship it', '2026-03-11'],
     ['Ship it !2026-04-01', 'Ship it', '2026-04-01'],
   ])('%s → %s due %s', (text, title, due) => {
-    expect(parseQuickAdd(text, now)).toEqual({ title, dueDate: due, tagIds: [] })
+    expect(parseQuickAdd(text, now)).toEqual({ title, dueDate: due, tagIds: [], urls: [] })
   })
 
   it.each(['Ship it', 'Ship it !', 'Ship it !fr', 'Ship it !soon', 'Ship it !2026-02-30', '!fri'])(
     'leaves %s as the title',
     (text) => {
-      expect(parseQuickAdd(text, now)).toEqual({ title: text, dueDate: null, tagIds: [] })
+      expect(parseQuickAdd(text, now)).toEqual({
+        title: text,
+        dueDate: null,
+        tagIds: [],
+        urls: [],
+      })
     },
   )
 
@@ -156,7 +161,29 @@ describe('parseQuickAdd', () => {
     ['Hot #🔥', 'Hot', null, ['t-fire']],
     ['Hot #🚀', 'Hot #🚀', null, []],
   ])('%s → %s due %s tags %j', (text, title, dueDate, tagIds) => {
-    expect(parseQuickAdd(text, now, tags)).toEqual({ title, dueDate, tagIds })
+    expect(parseQuickAdd(text, now, tags)).toEqual({ title, dueDate, tagIds, urls: [] })
+  })
+
+  const mr = { url: 'https://gitlab.com/g/p/-/merge_requests/42', label: 'MR !42' }
+  const jira = { url: 'https://acme.atlassian.net/browse/AB-1', label: 'AB-1' }
+  const hash = { url: 'http://example.com/docs#bug', label: 'docs' }
+
+  it.each([
+    [`Fix login ${mr.url}`, 'Fix login', null, [], [mr]],
+    [`Fix login ${mr.url} #bug !tomorrow`, 'Fix login', '2026-03-05', ['t-bug'], [mr]],
+    [`Fix login #bug !tomorrow ${mr.url}`, 'Fix login', '2026-03-05', ['t-bug'], [mr]],
+    [`Fix login ${mr.url} #bug ${jira.url}`, 'Fix login', null, ['t-bug'], [mr, jira]],
+    [`Fix login ${mr.url} ${mr.url}`, 'Fix login', null, [], [mr]],
+    [`Read ${hash.url}`, 'Read', null, [], [hash]],
+    [`Check ${mr.url} again`, `Check ${mr.url} again`, null, [], []],
+    [`Check ${mr.url} again ${jira.url}`, `Check ${mr.url} again`, null, [], [jira]],
+    [mr.url, 'MR !42', null, [], [mr]],
+    [`${mr.url} ${jira.url}`, 'MR !42', null, [], [mr, jira]],
+    [`#bug ${mr.url} !tomorrow`, 'MR !42', '2026-03-05', ['t-bug'], [mr]],
+    ['Get ftp://example.com/a', 'Get ftp://example.com/a', null, [], []],
+    ['Get https://[', 'Get https://[', null, [], []],
+  ])('%s → %s due %s tags %j links %j', (text, title, dueDate, tagIds, urls) => {
+    expect(parseQuickAdd(text, now, tags)).toEqual({ title, dueDate, tagIds, urls })
   })
 })
 

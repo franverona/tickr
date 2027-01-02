@@ -1,3 +1,5 @@
+import { suggestLabel } from './suggestLabel'
+
 export type DueStatus = 'overdue' | 'today' | 'soon'
 
 const SOON_THRESHOLD_DAYS = 3
@@ -44,20 +46,35 @@ function parseDueToken(token: string, now: Date): string | null {
 const tagKey = (label: string) => label.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
 
 // Quick add's trailing tokens, in any order: one due date ("!fri", "!tomorrow", "!today",
-// "!2026-11-20"; a weekday is never today, like next-monday) and "#label" for existing tags
-// (case-insensitive; spaces, punctuation and emoji optional, so "#frontend-bug" finds "Frontend Bug").
-// Unknown or numeric "#" tokens, and anything before them, stay in the title.
+// "!2026-11-20"; a weekday is never today, like next-monday), "#label" for existing tags
+// (case-insensitive; spaces, punctuation and emoji optional, so "#frontend-bug" finds "Frontend Bug")
+// and http(s) URLs, which become links. Unknown or numeric "#" tokens, and anything before them,
+// stay in the title. With only URLs and other tokens, the title is the first link's label.
 export function parseQuickAdd(
   text: string,
   now: Date = new Date(),
   tags: { id: string; label: string }[] = [],
-): { title: string; dueDate: string | null; tagIds: string[] } {
+): {
+  title: string
+  dueDate: string | null
+  tagIds: string[]
+  urls: { url: string; label: string }[]
+} {
   let title = text.trim()
   let dueDate: string | null = null
   const tagIds: string[] = []
-  for (let m; (m = title.match(/^(.*\S)\s+([!#])(\S+)$/)); title = m[1]) {
+  const urls: { url: string; label: string }[] = []
+  for (let m; (m = title.match(/^(?:(.*\S)\s+)?([!#]|https?:\/\/)(\S+)$/i)); title = m[1] ?? '') {
     const token = m[3]
-    if (m[2] === '!') {
+    if (m[2].length > 1) {
+      const url = m[2] + token
+      const label = suggestLabel(url)
+      // Empty for a malformed URL
+      if (!label) break
+      if (!urls.some((u) => u.url === url)) urls.unshift({ url, label })
+    } else if (!m[1] && !urls.length) {
+      break
+    } else if (m[2] === '!') {
       if (dueDate) break
       dueDate = parseDueToken(token, now)
       if (!dueDate) break
@@ -71,7 +88,7 @@ export function parseQuickAdd(
       if (!tagIds.includes(tag.id)) tagIds.unshift(tag.id)
     }
   }
-  return { title, dueDate, tagIds }
+  return { title: title || (urls[0]?.label ?? ''), dueDate, tagIds, urls }
 }
 
 // "YYYY-MM-DD" for the local calendar day (toISOString would give the UTC day)
